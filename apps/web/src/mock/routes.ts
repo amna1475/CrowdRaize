@@ -20,6 +20,7 @@ import {
   type MockRole,
   type MockState,
 } from "./fixtures";
+import { handleDistributions } from "./distributions";
 
 export type MockResponse = { status: number; body: unknown };
 const MOCK_LEGAL_LABELS = {
@@ -750,6 +751,9 @@ export function handleMockRequest(
     };
     return ok(state.startups[id].startup, 201);
   }
+
+  const dist = handleDistributions(state.dist, state.role, m, seg, body);
+  if (dist) return dist;
 
   if (seg[0] === "startups" && seg.length >= 2) {
     const sid = seg[1];

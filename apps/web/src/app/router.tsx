@@ -26,6 +26,11 @@ import { CrashPage, ForbiddenPage, NotFoundPage } from "@/features/platform/page
 import { BriefingPage } from "@/features/legal/pages/BriefingPage";
 import { DraftPage } from "@/features/legal/pages/DraftPage";
 import { SigningCompletePage } from "@/features/legal/pages/SigningCompletePage";
+import { DistributionPage } from "@/features/distributions/pages/DistributionPage";
+import { DistributionsPage } from "@/features/distributions/pages/DistributionsPage";
+import { EquityCalculatorPage } from "@/features/distributions/pages/EquityCalculatorPage";
+import { PnLPage } from "@/features/distributions/pages/PnLPage";
+import { ReconciliationPage } from "@/features/distributions/pages/ReconciliationPage";
 import { EscalatedMilestonesPage } from "@/features/milestones/pages/EscalatedMilestonesPage";
 import { MilestonesPage } from "@/features/milestones/pages/MilestonesPage";
 import { PayoutsPage } from "@/features/milestones/pages/PayoutsPage";
@@ -117,7 +122,6 @@ export const routes = [
                     children: [
                       { path: "/startups", element: <StartupsPage /> },
                       { path: "/startups/new", element: <NewStartupPage /> },
-                      { path: "/settings/payouts", element: <PayoutsPage /> },
                       { path: "/mentor", element: <MentorHomePage /> },
                       { path: "/mentor/:startupId", element: <MentorPage /> },
                       {
@@ -131,6 +135,7 @@ export const routes = [
                           { path: "demo", element: <PocStudioPage /> },
                           { path: "integrations", element: <IntegrationsPage /> },
                           { path: "integrations/callback", element: <IntegrationCallbackRedirect /> },
+                          { path: "pnl", element: <PnLPage /> },
                           { path: "view", element: <PreviewTab /> },
                         ],
                       },
@@ -141,6 +146,9 @@ export const routes = [
                     children: [
                       { path: "/contracts", element: <ContractsPage /> },
                       { path: "/contracts/:id", element: <ContractPage /> },
+                      { path: "/distributions", element: <DistributionsPage /> },
+                      { path: "/distributions/:id", element: <DistributionPage /> },
+                      { path: "/tools/equity-calculator", element: <EquityCalculatorPage /> },
                     ],
                   },
                   {
@@ -153,6 +161,7 @@ export const routes = [
                       { path: "/contracts/:id/signing-complete", element: <SigningCompletePage /> },
                       { path: "/contracts/:id/funding", element: <FundingHubPage /> },
                       { path: "/milestones", element: <MilestonesPage /> },
+                      { path: "/settings/payouts", element: <PayoutsPage /> },
                       { path: "/funding", element: <FundingPage /> },
                       { path: "/startups/:id/progress", element: <StartupProgressPage /> },
                       { element: <RequireRole roles={["investor"]} />, children: [{ path: "/discover", element: <DiscoverPage /> }] },
@@ -161,6 +170,7 @@ export const routes = [
                   {
                     element: <RequireRole roles={["admin"]} />,
                     children: [
+                      { path: "/admin/reconciliation", element: <ReconciliationPage /> },
                       { path: "/admin/kb", element: <KnowledgeBasePage /> },
                       { path: "/admin/milestones", element: <EscalatedMilestonesPage /> },
                       { path: "/admin/milestones/escalated", element: <EscalatedMilestonesPage /> },

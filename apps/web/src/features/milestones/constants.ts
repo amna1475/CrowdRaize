@@ -32,6 +32,8 @@ const WAITING: Record<string, string> = {
   payout_account_change_hold: "Waiting for the hold after the bank account change to end.",
   release_dispute_open: "Waiting for a dispute to be decided.",
   founder_suspended: "Waiting for CrowdRaise to finish an account review.",
+  account_suspended: "Waiting for CrowdRaise to finish an account review.",
+  payout_hold: "Waiting for CrowdRaise to review this payment.",
   funds_not_moved: "Waiting for the investor's payment to arrive in the held account.",
   not_authorized: "Waiting for checks on the contract to clear.",
 };

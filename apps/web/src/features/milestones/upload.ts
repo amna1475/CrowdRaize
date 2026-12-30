@@ -2,7 +2,7 @@ import type { DocumentInfo, Presign } from "@/features/onboarding/types";
 import { postToStorage, waitForClean } from "@/features/onboarding/upload";
 import { api } from "@/lib/api";
 
-/** Matches `milestone_evidence` in files/policy.py. Windows reports CSV files as Excel or as nothing, so the name decides. */
+/** Matches `milestone_evidence` and `pnl_attachment` in files/policy.py. Windows reports CSV files as Excel or as nothing, so the name decides. */
 const MIMES: Record<string, string> = {
   pdf: "application/pdf",
   png: "image/png",
@@ -23,9 +23,9 @@ export function checkFile(file: File): string | null {
   return null;
 }
 
-/** Uploads one evidence file and waits for the security scan. Resolves with its document id. */
-export async function uploadEvidence(file: File): Promise<string> {
-  const signed = await api<Presign>("/files/presign", { method: "POST", body: { kind: "milestone_evidence", filename: file.name, size: file.size, mime: mimeOf(file) } });
+/** Uploads one file and waits for the security scan. Resolves with its document id. */
+export async function uploadEvidence(file: File, kind: "milestone_evidence" | "pnl_attachment" = "milestone_evidence"): Promise<string> {
+  const signed = await api<Presign>("/files/presign", { method: "POST", body: { kind, filename: file.name, size: file.size, mime: mimeOf(file) } });
   await postToStorage(signed, file);
   const uploaded = await api<DocumentInfo>(`/files/${signed.document_id}/complete`, { method: "POST" });
   if (uploaded.scan_status !== "clean") await waitForClean(signed.document_id);

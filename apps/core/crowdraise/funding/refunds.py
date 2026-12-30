@@ -13,6 +13,7 @@ ledger entry `refund` (held −amount, platform fees −fee share, provider clea
 
 import copy
 import logging
+from collections.abc import Callable
 from typing import Any
 from uuid import UUID
 
@@ -542,11 +543,25 @@ def refund_unmatched(item: UnmatchedPayment, *, actor: Any, reason: str) -> Refu
 # --- processor confirmations -----------------------------------------------------------------------------------------
 
 
+# Refunds that belong to another module (DIST-A25): fn(event, record) -> its result, or None when it is not theirs.
+RefundOwner = Callable[[ProviderEvent, PaymentEvent], HandlerResult | None]
+_refund_owners: list[RefundOwner] = []
+
+
+def register_refund_owner(fn: RefundOwner) -> None:
+    if fn not in _refund_owners:
+        _refund_owners.append(fn)
+
+
 def handle_refund_event(event: ProviderEvent, record: PaymentEvent) -> HandlerResult:
     """`refund.*` webhooks: the processor confirms a refund later. A duplicate confirmation changes nothing."""
     ref = str(event.data.get("id") or event.data.get("refund_id") or "")
     refund = Refund.objects.filter(provider_ref=ref).first() if ref else None
     if refund is None:
+        for owner in _refund_owners:
+            result = owner(event, record)
+            if result is not None:
+                return result
         return HandlerResult("ignored", False)
     cid, pid = refund.contract_id, refund.phase_id
     status = str(event.data.get("status") or event.type.split(".", 1)[-1])

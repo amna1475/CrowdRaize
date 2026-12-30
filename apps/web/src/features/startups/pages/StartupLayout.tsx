@@ -46,6 +46,9 @@ export function StartupLayout() {
           <NavLink to={`/startups/${id}/integrations`} className={tab}>
             Workspace Integrations
           </NavLink>
+          <NavLink to={`/startups/${id}/pnl`} className={tab}>
+            Profit reports
+          </NavLink>
           <NavLink to={`/startups/${id}/view`} className={tab}>
             {["published", "funded", "closed"].includes(s.status) ? "Live preview" : "Review & publish"}
           </NavLink>

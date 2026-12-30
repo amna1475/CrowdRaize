@@ -11,6 +11,7 @@ from crowdraise.dashboards.api.urls import urlpatterns as dashboards_api
 from crowdraise.deals.api.urls import internal_urlpatterns as deals_internal
 from crowdraise.deals.api.urls import urlpatterns as deals_api
 from crowdraise.disputes.api.urls import urlpatterns as disputes_api
+from crowdraise.distributions.api.urls import urlpatterns as distributions_api
 from crowdraise.files.urls import urlpatterns as files_api
 from crowdraise.funding.api.urls import urlpatterns as funding_api
 from crowdraise.integrations.api.urls import internal_urlpatterns as integrations_internal
@@ -46,6 +47,7 @@ api_v1: list[URLPattern | URLResolver] = [
     *deals_api,
     *funding_api,
     *milestones_api,
+    *distributions_api,
     *contracts_api,
     *legal_api,
     *disputes_api,

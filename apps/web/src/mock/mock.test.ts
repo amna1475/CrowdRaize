@@ -145,4 +145,28 @@ describe("mock API handler", () => {
     expect((await call(admin, "POST", `/admin/milestones/${late.id}/decision`, { decision: "reject", reason: "Evidence is missing." })).data.status).toBe("rejected");
     expect((await call(admin, "GET", "/admin/milestones/escalated")).data.results).toHaveLength(0);
   });
+
+  it("supports profit reports, distributions, the calculator and reconciliation", async () => {
+    const founder = createMockHandler("founder");
+    const [first] = (await call(founder, "GET", "/distributions")).data.results;
+    expect(first).toMatchObject({ status: "computed", viewer_role: "founder" });
+    expect((await call(founder, "GET", "/startups/s2/pnl")).data.results).toHaveLength(2);
+    expect((await call(founder, "POST", `/distributions/${first.id}/approve`)).data).toMatchObject({ status: "funding", payment: { processing: false } });
+    expect((await call(founder, "POST", `/distributions/${first.id}/approve`)).status).toBe(409);
+    await call(founder, "GET", `/distributions/${first.id}`);
+    expect((await call(founder, "GET", `/distributions/${first.id}`)).data.status).toBe("completed");
+    const report = { period_start: "2025-01-01", period_end: "2025-03-31", currency: "USD", revenue_minor: 900, expenses_minor: 100, reported_net_minor: 1, attachment_id: null, notes: "" };
+    expect((await call(founder, "POST", "/startups/s2/pnl", report)).data.flags).toHaveLength(1);
+    expect((await call(founder, "POST", "/startups/s2/pnl", report)).status).toBe(409);
+    expect((await call(founder, "POST", "/ledger/equity/priced_round", { pre_money_valuation: 400, investment_amount: 100 })).data.investor_pct).toBe("20.000000");
+
+    const investor = createMockHandler("investor");
+    const mine = (await call(investor, "GET", `/distributions/${first.id}`)).data;
+    expect(mine).toMatchObject({ viewer_role: "investor", distributable_minor: null, workings: null });
+    expect(mine.allocations).toHaveLength(1);
+    const asked = await call(investor, "POST", `/distributions/${first.id}/allocations/${mine.allocations[0].id}/challenge`, { reason: "This should be more." });
+    expect(asked.data.allocations[0].status).toBe("held");
+
+    expect((await call(createMockHandler("admin"), "GET", "/admin/reconciliation")).data.results).toHaveLength(2);
+  });
 });

@@ -37,6 +37,9 @@ export type EscalatedMilestone = Milestone & { contract_id: string; startup_name
 export type PayoutAccount = { status: "pending" | "active" | "restricted"; bank_last4: string; onboarded_at: string | null; hold_until: string | null };
 export type Payout = {
   id: string;
+  source: "release" | "distribution" | "seller_earning";
+  /** Set for a payout of a profit distribution. */
+  distribution_id: string | null;
   amount_minor: number;
   currency: string;
   status: PayoutStatus;

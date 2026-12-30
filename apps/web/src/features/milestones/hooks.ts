@@ -62,7 +62,7 @@ export const usePayoutAccount = ({ enabled = true, poll = false } = {}) =>
  * A POST with an `Idempotency-Key`. After a lost connection the same request is sent again with the same key, so the
  * server acts once; any answer from the server, or a changed request, starts a new key.
  */
-function useKeyedPost<V, R>(request: (v: V) => { path: string; body?: object }, refresh: () => Promise<unknown>) {
+export function useKeyedPost<V, R>(request: (v: V) => { path: string; body?: object }, refresh: () => Promise<unknown>) {
   const sent = useRef<{ request: string; key: string } | null>(null);
   return useMutation({
     mutationFn: (v: V) => {

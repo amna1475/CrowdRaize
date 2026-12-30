@@ -24,6 +24,8 @@ logger = logging.getLogger(__name__)
 
 Executor = Callable[[MoneyRetryRequest], bool]
 _EXECUTORS: dict[str, Executor] = {}
+_REF_EXECUTORS: dict[tuple[str, str], Executor] = {}
+_ERROR_READERS: dict[str, Callable[[UUID], str]] = {}
 
 _KIND_TEXT = {
     "refund": "A refund",
@@ -33,15 +35,25 @@ _KIND_TEXT = {
 }
 
 
-def register_executor(kind: str, fn: Executor) -> None:
-    """`fn(request) -> bool` makes exactly one attempt; True when the money moved."""
+def register_executor(kind: str, fn: Executor, *, ref_types: tuple[str, ...] | None = None) -> None:
+    """`fn(request) -> bool` makes exactly one attempt; True when the money moved. With `ref_types` it serves only
+    those refs (DIST shares the kinds `transfer` and `refund` with FUND); without, every ref nobody else claimed."""
     if kind not in c.RETRY_KINDS:
         raise ValueError(f"unknown retry kind {kind!r}")
-    _EXECUTORS[kind] = fn
+    if ref_types is None:
+        _EXECUTORS[kind] = fn
+        return
+    for ref_type in ref_types:
+        _REF_EXECUTORS[kind, ref_type] = fn
 
 
-def executor_for(kind: str) -> Executor | None:
-    return _EXECUTORS.get(kind)
+def executor_for(kind: str, ref_type: str = "") -> Executor | None:
+    return _REF_EXECUTORS.get((kind, ref_type)) or _EXECUTORS.get(kind)
+
+
+def register_error_reader(ref_type: str, fn: Callable[[UUID], str]) -> None:
+    """`fn(ref_id) -> str` returns the error code of the last failed attempt on a ref of `ref_type`."""
+    _ERROR_READERS[ref_type] = fn
 
 
 def _snapshot(request: MoneyRetryRequest) -> dict[str, Any]:
@@ -116,7 +128,7 @@ def confirm(request: MoneyRetryRequest, *, actor: Any, reason: str) -> MoneyRetr
             400,
             {"fields": {"reason": [f"{c.REASON_MIN} to {c.REASON_MAX} characters."]}},
         )
-    executor = executor_for(request.kind)
+    executor = executor_for(request.kind, request.ref_type)
     if executor is None:
         raise DomainError("retry_not_supported", "This kind of money movement cannot be retried yet.", 409)
     with transaction.atomic():
@@ -167,7 +179,8 @@ def _latest_error(request: MoneyRetryRequest) -> str:
 
         move = TreasuryMove.objects.filter(pk=request.ref_id).only("last_error").first()
         return move.last_error if move else ""
-    return ""
+    reader = _ERROR_READERS.get(request.ref_type)
+    return reader(request.ref_id) if reader is not None else ""
 
 
 def cancel_open(kind: str, ref_id: UUID) -> int:

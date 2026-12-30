@@ -23,6 +23,8 @@ logger = logging.getLogger(__name__)
 
 HELD = "held_payments"
 FOUNDER_PAYABLE = "founder_payable"
+DISTRIBUTIONS = "distribution_clearing"
+SHOWN = (HELD, FOUNDER_PAYABLE, DISTRIBUTIONS)
 TOTAL_FIELDS = (
     "funded_minor",
     "held_balance_minor",
@@ -42,7 +44,7 @@ LABELS = {
     "reversal": "Reversal",
     "fee": "Platform fee",
     "distribution_in": "Distribution",
-    "transfer_out": "Transfer",
+    "transfer_out": "Distribution sent to investor",
     "adjustment": "Adjustment",
 }
 
@@ -55,8 +57,9 @@ def _by_kind(contract: Contract, account_kind: str) -> dict[str, int]:
 
 
 def _distributions(contract: Contract) -> int:
-    """Money that came in for the contract as distributions (0 until DIST, module rule 6)."""
-    return _by_kind(contract, "distribution_clearing").get("distribution_in", 0)
+    """Money the founder paid in for this contract as distributions, less what a correction gave back (DIST-F05)."""
+    sums = _by_kind(contract, DISTRIBUTIONS)
+    return sums.get("distribution_in", 0) + sums.get("refund", 0)
 
 
 def totals(contract: Contract) -> dict[str, Any]:
@@ -92,7 +95,7 @@ def totals(contract: Contract) -> dict[str, Any]:
 
 def entries(contract: Contract) -> QuerySet[JournalEntry]:
     """The contract's ledger entries, newest first, with their postings and the milestone of a release."""
-    postings = Posting.objects.filter(account__kind__in=(HELD, FOUNDER_PAYABLE)).select_related("account")
+    postings = Posting.objects.filter(account__kind__in=SHOWN).select_related("account")
     seq = Release.objects.filter(pk=OuterRef("ref_id")).values("milestone__seq")[:1]
     return (
         JournalEntry.objects.filter(contract_id=contract.pk)
@@ -103,13 +106,17 @@ def entries(contract: Contract) -> QuerySet[JournalEntry]:
 
 
 def entry_row(entry: JournalEntry) -> dict[str, Any]:
-    """One statement line: the entry's signed effect on the held payment (on founder_payable for a payout)."""
+    """One statement line: the entry's signed effect on the held payment (on founder_payable for a payout, on the
+    distribution's own account for a distribution)."""
     lines: list[Posting] = getattr(entry, "statement_postings", None) or list(
-        entry.postings.filter(account__kind__in=(HELD, FOUNDER_PAYABLE)).select_related("account")
+        entry.postings.filter(account__kind__in=SHOWN).select_related("account")
     )
     held = [p.amount_minor for p in lines if p.account.kind == HELD]
     payable = [p.amount_minor for p in lines if p.account.kind == FOUNDER_PAYABLE]
+    shared = [p.amount_minor for p in lines if p.account.kind == DISTRIBUTIONS]
     amount = sum(held) if held or entry.kind != "payout" else sum(payable)
+    if shared:  # a distribution never touches the held payment
+        amount = sum(shared)
     label = LABELS.get(entry.kind, "Adjustment")
     seq = getattr(entry, "milestone_seq", None)
     if entry.kind == "release" and seq is not None:

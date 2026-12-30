@@ -97,6 +97,7 @@ INSTALLED_APPS = [
     "crowdraise.payments",
     "crowdraise.funding",
     "crowdraise.milestones",
+    "crowdraise.distributions",
     "crowdraise.dashboards",
     "crowdraise.integrations",
     "crowdraise.poc",
@@ -388,6 +389,14 @@ FUNDING_TIMER_RESUME_HOURS = env.int("FUNDING_TIMER_RESUME_HOURS", default=48)
 # --- Milestones (MILE-F02) ---
 # Days the investor has to approve or reject submitted milestone evidence before it escalates (module rule 2).
 MILESTONE_REVIEW_DAYS = env.int("MILESTONE_REVIEW_DAYS", default=7)
+
+# --- Distributions (DIST-F01, F04) ---
+# True makes an Admin accept every P&L report before a distribution is worked out (module rule 2).
+PNL_ADMIN_REVIEW = env.bool("PNL_ADMIN_REVIEW", default=False)
+# Days after a period ends until its report is due; reminders go out 7 days and 1 day before (DIST-A5).
+PNL_GRACE_DAYS = env.int("PNL_GRACE_DAYS", default=15)
+# Revenue above this many cents needs a document, or the payments are held for a check (DIST-A8).
+PNL_ATTACHMENT_REQUIRED_ABOVE_MINOR = env.int("PNL_ATTACHMENT_REQUIRED_ABOVE_MINOR", default=10_000_000)
 
 EVALS_DIR = env.str("EVALS_DIR", default=str(BASE_DIR.parent / "ai" / "evals"))
 

@@ -7,6 +7,7 @@ import type { FeeBreakdown, HeldPayment, Phase, Refund } from "@/features/fundin
 import type { Integration, StartupProgress } from "@/features/integrations/types";
 import type { CvExtraction, DocumentInfo, Eligibility, ProfileView, VerificationCase, WizardState } from "@/features/onboarding/types";
 import type { Milestone } from "@/features/milestones/types";
+import { makeDistState, type MockDistState } from "./distributions";
 import type { Notification, PreferenceRow } from "@/features/platform/types";
 import type { Member, PocSite, VersionDetail } from "@/features/poc/types";
 import type { ArtifactsView, PitchSession, Startup } from "@/features/startups/types";
@@ -111,6 +112,7 @@ export interface MockState {
   /** Per startup, newest first. */
   mentor: Record<string, { messages: MentorMessage[]; items: ActionItem[] }>;
   knowledge: KnowledgeDoc[];
+  dist: MockDistState;
 }
 
 const makePitch = (startupId: string, name: string, tagline: string): PitchSession => ({
@@ -877,6 +879,7 @@ export function createMockState(role: MockRole): MockState {
     adminVerifications: { k1: { list: k1List, detail: k1Detail } },
     startups: { s1, s2, s3 },
     mentor: { s1: makeMentor() },
+    dist: makeDistState(),
     knowledge: [
       makeKnowledge("kb3", "Hiring first engineers", { source: "Team note", topic: "other", status: "pending", chunk_count: 0, curated: false, created_by: { id: "mock-admin", full_name: NAMES.admin }, created_at: day(0), indexed_at: null }),
       makeKnowledge("kb4", "Scanned term sheet", { source: "Upload", topic: "legal_us", status: "failed", failure_code: "empty_text", chunk_count: 0, curated: false, created_by: { id: "mock-admin", full_name: NAMES.admin }, created_at: day(-1), indexed_at: null }),

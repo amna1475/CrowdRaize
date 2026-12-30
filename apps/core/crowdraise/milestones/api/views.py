@@ -546,17 +546,18 @@ def _payout_account_row(account: PayoutAccount) -> dict[str, Any]:
 
 
 class PayoutOnboardingView(APIView):
-    permission_classes = (IsActiveUser, HasRole(Role.FOUNDER))
+    permission_classes = (IsActiveUser, HasRole(Role.FOUNDER, Role.INVESTOR))
     throttle_classes = (GlobalUserThrottle,)
 
     @extend_schema(
         operation_id="payouts_onboarding",
         summary="Start payout account onboarding",
         description=(
-            "Creates the founder's payout account at the payment provider (once; later calls reuse it) and returns a "
-            "link to the provider's hosted onboarding, where the founder adds and verifies a bank account. Send the "
-            "founder to `onboarding_url`; they come back to `/settings/payouts?result=return` (or `?result=refresh` "
-            "if the link expired). `status` is the account's state right now. Founders in a supported country only. "
+            "Creates the user's payout account at the payment provider (once; later calls reuse it) and returns a "
+            "link to the provider's hosted onboarding, where they add and verify a bank account. Send the "
+            "user to `onboarding_url`; they come back to `/settings/payouts?result=return` (or `?result=refresh` "
+            "if the link expired). `status` is the account's state right now. Founders (for releases) and investors "
+            "(for distributions) in a supported country only. "
             "Needs an `Idempotency-Key`."
         ),
         request=None,
@@ -579,15 +580,15 @@ class PayoutOnboardingView(APIView):
 
 
 class PayoutAccountView(APIView):
-    permission_classes = (IsActiveUser, HasRole(Role.FOUNDER))
+    permission_classes = (IsActiveUser, HasRole(Role.FOUNDER, Role.INVESTOR))
     throttle_classes = (GlobalUserThrottle,)
 
     @extend_schema(
         operation_id="payouts_account",
-        summary="The founder's payout account",
+        summary="The user's payout account",
         description=(
-            "Status of the founder's payout account and the last four digits of the verified bank account. 404 until "
-            "the founder has started onboarding. Founders only."
+            "Status of the user's payout account and the last four digits of the verified bank account. 404 until "
+            "the user has started onboarding. Founders and investors only."
         ),
         responses={200: s.PayoutAccountSerializer, **_error_responses(_PAYOUT_ACCOUNT_ERRORS)},
         examples=[
@@ -614,9 +615,21 @@ class PayoutAccountView(APIView):
 # --- MILE-F05: payout lists ----------------------------------------------------------------------------------------
 
 
-def _payout_row(payout: Payout) -> dict[str, Any]:
+def _distribution_ids(page: list[Payout]) -> dict[Any, Any]:
+    """DIST-F06: allocation id -> distribution id for the distribution payouts of a page, in one query."""
+    ids = [p.source_id for p in page if p.source == c.SOURCE_DISTRIBUTION]
+    if not ids:
+        return {}
+    from crowdraise.distributions.models import DistributionAllocation
+
+    return dict(DistributionAllocation.objects.filter(pk__in=ids).values_list("pk", "distribution_id"))
+
+
+def _payout_row(payout: Payout, distributions: dict[Any, Any]) -> dict[str, Any]:
     release = payout.release
     return {
+        "source": payout.source,
+        "distribution_id": distributions.get(payout.source_id),
         "id": payout.pk,
         "amount_minor": payout.amount_minor,
         "currency": payout.currency,
@@ -630,6 +643,8 @@ def _payout_row(payout: Payout) -> dict[str, Any]:
 
 
 _PAYOUT_EXAMPLE = {
+    "source": "release",
+    "distribution_id": None,
     "id": "8e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b",
     "amount_minor": 4950000,
     "currency": "USD",
@@ -672,7 +687,8 @@ class PayoutListView(APIView):
         paginator = CursorPagination()
         queryset = Payout.objects.filter(recipient=cast("User", request.user)).select_related("release__milestone")
         page = list(paginator.paginate_queryset(queryset, request, view=self) or [])
-        rows: Any = [_payout_row(p) for p in page]
+        distributions = _distribution_ids(page)
+        rows: Any = [_payout_row(p, distributions) for p in page]
         return paginator.get_paginated_response(s.PayoutRowSerializer(rows, many=True).data)
 
 
@@ -689,7 +705,8 @@ class AdminPayoutListView(APIView):
         operation_id="admin_payouts_list",
         summary="Payouts (Admin)",
         description=(
-            "All founder payouts, newest first, optionally only one `status` (`pending`, `sent`, `paid`, `failed`, "
+            "All payouts to founders and investors, newest first, optionally only one `status` (`pending`, `sent`, "
+            "`paid`, `failed`, "
             "`reversed`). Failed payouts also appear in the money-retry queue. Admins with the payouts permission "
             "(and 2FA)."
         ),
@@ -731,9 +748,10 @@ class AdminPayoutListView(APIView):
             queryset = queryset.filter(status=status)
         paginator = CursorPagination()
         page = list(paginator.paginate_queryset(queryset, request, view=self) or [])
+        distributions = _distribution_ids(page)
         rows: Any = [
             {
-                **_payout_row(p),
+                **_payout_row(p, distributions),
                 "recipient_id": p.recipient_id,
                 "release_id": p.release_id,
                 "attempts": p.attempts,

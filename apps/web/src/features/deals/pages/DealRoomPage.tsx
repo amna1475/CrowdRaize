@@ -74,6 +74,7 @@ export function DealRoomPage() {
           </h1>
         </div>
         <div className="flex items-center gap-gutter-sm">
+          <Link to="/tools/equity-calculator" className="font-label text-label-md text-primary hover:underline">Equity calculator</Link>
           <DealStatusBadge status={deal.status} />
           {deal.contract_id && (
             <Link to={`/contracts/${deal.contract_id}`} className="inline-flex min-h-10 items-center rounded bg-primary px-gutter-md font-label text-label-md text-on-primary hover:bg-primary-hover">

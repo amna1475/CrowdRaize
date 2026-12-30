@@ -36,8 +36,8 @@ phase.funding_instructions phase.due_reminder phase.overdue payment.succeeded pa
 payment.unmatched refund.completed cooling_off.started
 cooling_off.ended milestone.due milestone.overdue milestone.submitted milestone.approved milestone.rejected
 release.completed milestone.schedule_invalid milestone.escalated payout.failed pnl.due_reminder pnl.submitted
-distribution.completed
-transfer.failed
+pnl.rejected distribution.computed distribution.funding_reminder distribution.completed payout_account.needed
+reconciliation.mismatch transfer.failed
 dispute.raised
 dispute.resolved dispute.response_requested dispute.apply_failed dispute.response_overdue dispute.decision_overdue
 dispute.decision_pending_approval integration.error integration.token_expired integration.paused
@@ -56,7 +56,8 @@ contract.signed contract.held
 contract.cleared contract.returned form_d.reminder poc.taken_down
 phase.funding_instructions phase.due_reminder phase.overdue payment.succeeded payment.failed payment.returned
 refund.completed milestone.approved
-milestone.rejected release.completed distribution.completed transfer.failed dispute.raised dispute.resolved
+reconciliation.mismatch milestone.rejected release.completed distribution.completed
+transfer.failed dispute.raised dispute.resolved
 dispute.response_requested dispute.apply_failed payout.held payout.released payout.corrected security.refresh_reuse
 security.new_login security.password_changed admin.2fa_locked account.warned account.suspended
 account.reinstated settings.changed

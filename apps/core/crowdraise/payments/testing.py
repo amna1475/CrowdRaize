@@ -17,7 +17,13 @@ from django.conf import settings
 from django.db import transaction
 
 from crowdraise.payments import signing
-from crowdraise.payments.fake import FakePaymentProvider, not_found, payment_request_from, processing_cost
+from crowdraise.payments.fake import (
+    FakePaymentProvider,
+    change_platform,
+    not_found,
+    payment_request_from,
+    request_cost,
+)
 from crowdraise.payments.state import FakeState
 from crowdraise.platform.errors import DomainError
 
@@ -80,7 +86,7 @@ def _bad_state(doc: dict[str, Any], to: str) -> DomainError:
 
 
 def _payment_event(doc: dict[str, Any], event_type: str) -> SentWebhook:
-    fee = processing_cost(doc["amount_minor"], doc["method"]) if doc["charge_id"] else 0
+    fee = request_cost(doc) if doc["charge_id"] else 0
     return _send(
         event_type,
         {
@@ -106,6 +112,11 @@ def _transition(payment_request_id: str, to: str, allowed_from: tuple[str, ...],
         raise _bad_state(doc, to)
     doc.update(status=to, **changes)
     state.put("payment_requests", payment_request_id, doc)
+    net = doc["amount_minor"] - request_cost(doc)
+    if to == "succeeded":
+        change_platform(state, doc["currency"], net)
+    elif to == "returned":  # may push the balance below zero, like the real one
+        change_platform(state, doc["currency"], -net)
     return _payment_event(doc, f"payment_request.{to}")
 
 
@@ -220,6 +231,19 @@ class _FakePayments:
     def payment_request(self, payment_request_id: str) -> dict[str, Any]:
         """Raw stored document (includes `refunded_minor`), for assertions."""
         return _payment_request(payment_request_id)
+
+    def inject_balance_error(self, target: str, delta_minor: int) -> None:
+        """Make a provider balance wrong on purpose (DIST-F07): `target` is a currency for the platform balance, or a
+        financial account id."""
+        state = _state()
+        if target == target.upper() and len(target) == 3:
+            change_platform(state, target, delta_minor)
+            return
+        doc = state.get("financial_accounts", target)
+        if doc is None:
+            raise not_found("financial account", target)
+        doc["balance_minor"] += delta_minor
+        state.put("financial_accounts", target, doc)
 
     def reset(self) -> None:
         """Forget every account, request, call and counter."""

@@ -1,4 +1,4 @@
-"""Founder payout accounts at the payment provider (MILE-F04, spec §8 M8.3).
+"""Payout accounts of founders and investors at the payment provider (MILE-F04, spec §8 M8.3).
 
 Onboarding happens on the provider's hosted pages; the provider verifies the bank account. CrowdRaise stores only
 the bank's last four digits and the provider's references. `sync` is shared by the onboarding endpoint and the
@@ -55,15 +55,16 @@ def _last4(value: str | None) -> str:
 
 
 def start_onboarding(user: User) -> str:
-    """Create (once) the founder's connected account and return the provider's hosted onboarding link."""
-    if user.role != Role.FOUNDER:
-        raise DomainError("forbidden_role", "Only founders can set up a payout account.", 403)
+    """Create (once) the user's connected account and return the provider's hosted onboarding link."""
+    kind = c.PAYOUT_ACCOUNT_KINDS.get(user.role)
+    if kind is None:
+        raise DomainError("forbidden_role", "Only founders and investors can set up a payout account.", 403)
     assert_financial_eligible(user)
     account = PayoutAccount.objects.filter(user=user).first()
     if account is None:
         # The idempotency key makes a retried or concurrent call return the same provider account.
         connected = provider().create_connected_account(
-            owner_ref=f"user:{user.pk}", kind=c.PAYOUT_ACCOUNT_KIND, idempotency_key=f"payout-account:{user.pk}"
+            owner_ref=f"user:{user.pk}", kind=kind, idempotency_key=f"payout-account:{user.pk}"
         )
         with transaction.atomic():
             account, created = PayoutAccount.objects.get_or_create(
@@ -195,7 +196,7 @@ def blockers(founder: User, release: Release | None) -> list[str]:
     if not PayoutAccount.objects.filter(user_id=founder.pk, status=c.PAYOUT_ACTIVE).exists():
         reasons.append(c.WAIT_NO_ACTIVE_PAYOUT_ACCOUNT)
     if founder.status == UserStatus.SUSPENDED:
-        reasons.append(c.WAIT_FOUNDER_SUSPENDED)
+        reasons.append(c.WAIT_FOUNDER_SUSPENDED if founder.role == Role.FOUNDER else c.WAIT_ACCOUNT_SUSPENDED)
     for fn in _payout_blockers:
         reason = fn(founder, release)
         if reason:
@@ -214,6 +215,24 @@ def ensure_for_release(release: Release) -> Payout | None:
             "amount_minor": release.net_minor,
             "currency": release.currency,
             "idempotency_key": f"payout:{release.pk}",
+        },
+    )
+    return payout
+
+
+def ensure_for_source(
+    source: str, source_id: UUID, recipient_id: UUID, amount_minor: int, currency: str, key: str
+) -> Payout:
+    """The payout of another module's row (DIST-F06: one per allocation), created once. That module has already posted
+    the money out of its own ledger account, so `payout.paid` posts nothing for it."""
+    payout, _ = Payout.objects.get_or_create(
+        source=source,
+        source_id=source_id,
+        defaults={
+            "recipient_id": recipient_id,
+            "amount_minor": amount_minor,
+            "currency": currency,
+            "idempotency_key": key,
         },
     )
     return payout
@@ -402,6 +421,20 @@ def _usd(minor: int) -> str:
     return f"${minor / 100:,.2f}"
 
 
+def _post_paid(payout: Payout, contract_id: UUID | None) -> Any:
+    return ledger.post(
+        "payout",
+        ("payout", payout.pk),
+        [
+            (ledger.account("founder_payable", ("user", payout.recipient_id), payout.currency), -payout.amount_minor),
+            (ledger.account("provider_clearing", ("platform", None), payout.currency), payout.amount_minor),
+        ],
+        f"payout:{payout.pk}",
+        contract_id=contract_id,
+        memo="Payout to the founder's bank",
+    )
+
+
 def handle_payout_event(event: ProviderEvent, record: PaymentEvent) -> HandlerResult:
     """`payout.*` webhooks (MILE-A10): `payout.paid` posts the payout entry; `payout.failed` after `sent` retries once
     automatically, then asks an Admin. Unknown payouts are ignored."""
@@ -414,20 +447,7 @@ def handle_payout_event(event: ProviderEvent, record: PaymentEvent) -> HandlerRe
     if event.type == "payout.paid":
         if locked.status != c.PAYOUT_SENT:
             return HandlerResult("ignored", False, unmatched_reason=f"payout_{locked.status}", contract_id=contract_id)
-        entry = ledger.post(
-            "payout",
-            ("payout", locked.pk),
-            [
-                (
-                    ledger.account("founder_payable", ("user", locked.recipient_id), locked.currency),
-                    -locked.amount_minor,
-                ),
-                (ledger.account("provider_clearing", ("platform", None), locked.currency), locked.amount_minor),
-            ],
-            f"payout:{locked.pk}",
-            contract_id=contract_id,
-            memo="Payout to the founder's bank",
-        )
+        entry = _post_paid(locked, contract_id) if locked.source == c.SOURCE_RELEASE else None
         locked.status = c.PAYOUT_PAID
         locked.paid_at = timezone.now()
         locked.journal_entry = entry

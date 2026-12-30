@@ -7,19 +7,21 @@ import { Loading } from "@/features/startups/components/LoadState";
 import { DidNotLoad, PayoutHold } from "../components/Bits";
 import { PAYOUT_LABEL, waitingText } from "../constants";
 import { milestoneMessage } from "../errors";
+import { useAuthStore } from "@/stores/auth";
 import { usePayoutAccount, usePayouts, useStartOnboarding } from "../hooks";
 import type { PayoutAccount } from "../types";
 
 const ACCOUNT: Record<PayoutAccount["status"] | "none", { title: string; text: string; button: string }> = {
-  none: { title: "No payout account yet", text: "Connect a US bank account to receive the money of approved milestones. The payment provider checks your details; CrowdRaise only sees the last four digits.", button: "Set up payouts" },
+  none: { title: "No payout account yet", text: "Connect a US bank account to receive your money. The payment provider checks your details; CrowdRaise only sees the last four digits.", button: "Set up payouts" },
   pending: { title: "Setup is not finished", text: "The payment provider still needs some details from you.", button: "Continue setup" },
   restricted: { title: "The provider needs more from you", text: "Payouts are paused until you update your details.", button: "Update your details" },
-  active: { title: "Your payout account is active", text: "Changing the bank account can pause payouts for a while, and your investors are told.", button: "Change bank account" },
+  active: { title: "Your payout account is active", text: "Changing the bank account can pause payouts for a while.", button: "Change bank account" },
 };
 
-/** The founder's payout account and payouts. The payment provider returns here with `?result=return` or `refresh`. */
+/** Where a founder gets milestone money and an investor gets profit shares. The payment provider returns here with `?result=return` or `refresh`. */
 export function PayoutsPage() {
   const [params] = useSearchParams();
+  const investor = useAuthStore((s) => s.me?.role) === "investor";
   const result = params.get("result");
   const account = usePayoutAccount({ poll: result === "return" });
   const payouts = usePayouts();
@@ -31,7 +33,7 @@ export function PayoutsPage() {
     <div className="flex flex-col gap-gutter-lg">
       <div>
         <h1 className="font-headline text-headline-md">Payout account</h1>
-        <p className="text-body-md text-on-surface-muted">Where the money of your approved milestones is sent.</p>
+        <p className="text-body-md text-on-surface-muted">{investor ? "Where your share of a startup's profit is sent." : "Where the money of your approved milestones is sent."}</p>
       </div>
       {account.isPending ? (
         <Loading label="Loading your payout account..." />
@@ -60,14 +62,15 @@ export function PayoutsPage() {
         ) : payouts.isError && !payouts.data ? (
           <DidNotLoad error={payouts.error} onRetry={payouts.refetch} />
         ) : rows.length === 0 ? (
-          <p className="text-body-sm text-on-surface-muted">No payouts yet. Money for approved milestones is sent once your payout account is active.</p>
+          <p className="text-body-sm text-on-surface-muted">No payouts yet. {investor ? "Your share of a distribution" : "Money for approved milestones"} is sent once your payout account is active.</p>
         ) : (
           <ul className="divide-y divide-outline-variant text-body-sm tabular-nums">
             {rows.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-gutter-sm py-gutter-sm">
                 <div>
                   <p className="font-label text-label-lg">{dollarsExact(p.amount_minor)}</p>
-                  {p.contract_id && <Link to={`/contracts/${p.contract_id}?tab=milestones`} className="text-primary hover:underline">Milestone {p.milestone_seq}</Link>}
+                  {p.distribution_id && <Link to={`/distributions/${p.distribution_id}`} className="text-primary hover:underline">Profit distribution</Link>}
+                  {p.contract_id && p.milestone_seq !== null && <Link to={`/contracts/${p.contract_id}?tab=milestones`} className="text-primary hover:underline">Milestone {p.milestone_seq}</Link>}
                 </div>
                 <p className="text-right">
                   <span className="font-label">{PAYOUT_LABEL[p.status]}</span>
