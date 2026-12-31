@@ -151,7 +151,10 @@ describe("mock API handler", () => {
     const [first] = (await call(founder, "GET", "/distributions")).data.results;
     expect(first).toMatchObject({ status: "computed", viewer_role: "founder" });
     expect((await call(founder, "GET", "/startups/s2/pnl")).data.results).toHaveLength(2);
-    expect((await call(founder, "POST", `/distributions/${first.id}/approve`)).data).toMatchObject({ status: "funding", payment: { processing: false } });
+    const approved = (await call(founder, "POST", `/distributions/${first.id}/approve`)).data;
+    expect(approved).toMatchObject({ status: "funding", payment: { processing: false } });
+    // The page compares this with the real clock, not with the demo's fixed date.
+    expect(Date.parse(approved.payment.expires_at)).toBeGreaterThan(Date.now());
     expect((await call(founder, "POST", `/distributions/${first.id}/approve`)).status).toBe(409);
     await call(founder, "GET", `/distributions/${first.id}`);
     expect((await call(founder, "GET", `/distributions/${first.id}`)).data.status).toBe("completed");

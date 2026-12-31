@@ -353,8 +353,8 @@ describe("payout account", () => {
     expect(await screen.findByText(/add your us state/i)).toBeInTheDocument();
   });
 
-  it("is for founders only", async () => {
-    mockApi(signedIn("investor"));
+  it("is for founders and investors only", async () => {
+    mockApi(signedIn("engineer"));
     renderApp("/settings/payouts");
     expect(await screen.findByRole("heading", { name: /don't have access/i })).toBeInTheDocument();
   });

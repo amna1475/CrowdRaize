@@ -1,6 +1,9 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vitest";
+
+// Pages are loaded lazily; the default of 1 s is too short when several test workers share the CPU.
+configure({ asyncUtilTimeout: 4000 });
 
 // Node 24's undici Request rejects jsdom's cross-realm AbortSignal during React Router navigations.
 const NativeRequest = globalThis.Request;

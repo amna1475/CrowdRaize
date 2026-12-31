@@ -34,7 +34,7 @@ Legend: ✅ Complete · 🟡 Partial / In Progress · ⬜ Not Started · — N/A
 | 11 | **LEGAL** | Legal Context Agent & E-Signature | 🟡 10/10 (deviations noted) | ✅ 1/1 | Backend, web panel and a full browser signing run pass with a fake model and local signing page; real BoldSign not exercised here |
 | 12 | **FUND** | Ledger, Held Payments & Funding | ⬜ 0/9 | ⬜ 0/1 | Specs, feature prompts & test README ready |
 | 13 | **MILE** | Milestones, Releases & Payouts | ✅ 10/10 | ✅ 1/1 | Backend and web screens (MILE-F09) built; checked with fake payments, not with Stripe |
-| 14 | **DIST** | P&L Reporting & Distributions | ⬜ 0/7 | ⬜ 0/1 | Module spec ready |
+| 14 | **DIST** | P&L Reporting & Distributions | 🟡 7/7 built | ✅ 1/1 | Web screens (DIST-F08) checked in a browser on demo data; full backend run and a browser run against the real API pending |
 | 15 | **DASH** | Dashboards & Workspace Sync | ✅ 6/6 | 🟡 2/3 | Core + AI MCP tests passing; Founder, Investor & Admin dashboards built; integrations UI pending |
 | 16 | **ASST** | Investor Assistance Panel | ⬜ 0/4 | ⬜ 0/1 | Module spec ready |
 | 17 | **MKT** | Agentic Marketplace | ⬜ 0/11 | ⬜ 0/2 | Module spec ready |

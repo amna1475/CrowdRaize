@@ -239,5 +239,7 @@ Code: `apps/web/src/features/distributions/`.
 
 `/settings/payouts` is open to investors. Demo mode has data for all of these.
 
+Checked on 2026-12-31: the whole web suite, and every route above in Chrome on demo data, at desktop and phone width. Not yet checked in a browser against the real API.
+
 - Amounts are read from text straight into cents, without floating-point numbers.
 - **Not included:** the landing page tile, because the web app has no landing page (`/` goes to the workspace); the Admin's accept or reject of a report (`PNL_ADMIN_REVIEW`, off by default), which only has an API; a formal `payout` dispute, which only has an API.

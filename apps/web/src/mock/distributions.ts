@@ -131,7 +131,7 @@ export function handleDistributions(state: MockDistState, role: MockRole, method
   if (seg[2] === "approve") {
     if (d.status !== "computed") return err(409, "invalid_status_transition", "This distribution was already approved.");
     const total = d.distributable_minor ?? 0;
-    Object.assign(d, { status: "funding", approved_at: day(0), payment: { processing_cost_minor: 500, total_due_minor: total + 500, url: `/distributions/${d.id}?mock_checkout=1`, expires_at: day(7), processing: false, failure: "" } });
+    Object.assign(d, { status: "funding", approved_at: day(0), payment: { processing_cost_minor: 500, total_due_minor: total + 500, url: `/distributions/${d.id}?mock_checkout=1`, expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(), processing: false, failure: "" } });
     return ok(view(d, role));
   }
   if (seg[2] === "funding-link") return ok(view(d, role));

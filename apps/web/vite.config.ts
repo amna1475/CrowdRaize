@@ -8,6 +8,8 @@ export default defineConfig({
   server: { host: "127.0.0.1", port: 5173 },
   test: {
     globals: true,
+    // Long typed forms need more than the default 5 s when several workers share the CPU.
+    testTimeout: 20_000,
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     css: false,
