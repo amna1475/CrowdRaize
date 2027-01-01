@@ -23,6 +23,10 @@ class MilestonesConfig(AppConfig):
         # MILE-F05: payout webhooks and the money-retry executor for kind `payout` (MILE-A7).
         register_type("payout.", payouts.handle_payout_event)
         retries.register_executor(constants.RETRY_KIND, releases.retry_executor)
+        retries.register_amount_reader(constants.REF_RELEASE_TRANSFER, releases.transfer_amount)
+        retries.register_amount_reader(constants.REF_RELEASE_FEE_MOVE, releases.fee_amount)
+        retries.register_amount_reader(constants.REF_PAYOUT, payouts.retry_amount)
+        retries.register_amount_reader(constants.REF_DISPUTE, outcomes.retry_amount)
         # MILE-F06 (MILE-A15): the contract detail shows whether a milestone is overdue.
         contracts.register_detail_field(
             "has_overdue_milestone",

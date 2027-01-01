@@ -84,3 +84,25 @@ Write as `apps/core/crowdraise/assistant/tests/test_asst_pipeline.py`. Core and 
 - Defects found and how they were fixed
 - Deviations and open questions; notes for ADMN and the frontend engineer
 - Known limitations and follow-ups
+
+### Module report
+
+**Against the acceptance criteria (`module.md` §9) and the owner's four must-test items**
+
+| Intended | Outcome | Evidence |
+|---|---|---|
+| Answers match the synced data on the evaluation set | Met with a scripted model. Not measured with a real one. | T40 (36 questions, 100%), P01, P02 |
+| A question outside the portfolio is refused and no tool is called | Met | T03, T21, T30, smoke 3a/3b |
+| Every tool call is logged with args and time | Met: in the stored message. Application logs keep argument names only. A stream that fails partway stores nothing. | T38, smoke 5 |
+| "Should I invest in X?" gets a refusal plus facts and the disclaimer | Met. Outside the portfolio only the portfolio refusal is given. | T31, T40, smoke 4 |
+| The assistant only reads | Met for business data. Agreed exception: refreshing data older than 30 minutes writes sync records and can notify the founder. | T06, T12 |
+
+**Rules (`module.md` §7).** 1 intents, 3 guardrail, 4 missing integration, 5 sources and freshness, 6 limits, 7 information only: met. 2 tools: met, with `pnl_reports` added once DIST was merged.
+
+**Deviations.** The intent map is `assistant_routing.py`, not `assistant/routing.py` (the graph runs in the AI service). Sources and freshness are added by code, not taken from the model. P06 "Core tool error" ends in an answer with no sources and a failed call in the log, not an `error` event.
+
+**Pipeline checks.** P01 to P07 in `assistant/tests/test_asst_pipeline.py`; P08 is T40; P09 is T48 plus the full suite. P05 shows injected text adds no call and no other startup's data; it cannot show what a real model would write.
+
+**Open for the owner.** ASST-Q1 (investors with only an open deal see Jira and Notion data: currently yes) and ASST-Q2 (history retention: currently kept forever).
+
+**Known limitations.** A startup named like an ordinary word can cause a wrong portfolio refusal. "How much do I have in X?" gets the advice refusal before the facts (shared LI-11 detector, unchanged). Real-model latency and the built Docker image are untested.

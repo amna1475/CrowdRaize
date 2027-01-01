@@ -229,7 +229,7 @@ Spec mapping (spec v1.5): PLAT=M0, AUTH=M1 (+ admin roles and 2FA from M15), ONB
 | PITCH-F11 | Web pitch detail page (FE) | M | PITCH-F10 | Investor-facing pitch page: status, funding ask, equity, tabs (Overview, Pitch, Feasibility, Documents, AI Analysis), a PoC tab slot (filled by POC-F14), Fund/Make offer and Message founder buttons (disabled until NEGO-F01). |
 | PITCH-F12 | Gold examples and document quality checker | L | PITCH-F07, PLAT-F21 | Gold-example library loading, step-1 code checks (length, page counts, copied facts, slot types), the AI rubric checker, targeted single regeneration, flagging, the founder's review confirmation, and the Needs review badge on the documents page. |
 | PITCH-F13 | Regression set and QA gate | M | PITCH-F12 | 12 fictional startup fixtures with assertions, a no-AI CI job (code checks and renderers on stored outputs), a live job for prompt/template/model changes and nightly, baseline storage and the person-only baseline acceptance command. |
-| PITCH-F14 | Issuer details and Form D tracking | S | PITCH-F08 | Issuer fields with EIN encryption, publish precondition, Form D reminder after the first funded phase, and the record endpoint, plus the issuer section in the startup editor. |
+| PITCH-F14 | Issuer details and Form D tracking | S | PITCH-F08 | Issuer fields with EIN encryption (optional for publishing), Form D reminder after the first funded phase, and the record endpoint, plus the issuer section in the startup editor. |
 
 ### 05 POC: PoC Runtime & Studio
 

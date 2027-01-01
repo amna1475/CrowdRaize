@@ -285,6 +285,10 @@ def test_plat_f07_t15_beat_schedule() -> None:
     schedule = app.conf.beat_schedule
     assert {entry["task"] for entry in schedule.values()} == {
         "events.dispatch_pending",
+        "distributions.process_pnl_reminders",
+        "distributions.funding_reminders",
+        "distributions.run_pending",
+        "distributions.reconcile",
         "advisory.reconcile_index",
         "platform.purge_idempotency",
         "audit.verify_chain_daily",

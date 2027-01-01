@@ -93,6 +93,8 @@ Rules for every test: assert the HTTP status **and** `error.code`; for anything 
 | ONBD-T45 | F06 | One open case, resubmission | Second submit → 409 `verification_already_open`; after rejection a new case has `attempt=2` and user goes `rejected → pending_verification`; partial unique constraint holds under two parallel submits (`transaction=True`) |
 | ONBD-T46 | F06 | `GET /onboarding/verification` | 404 when none; never contains `checks`, scores or document ids; reason only when rejected or document requested; `next_step` becomes `await_verification` |
 | ONBD-T47 | F06 | Document-requested re-upload | Missing a requested kind → 400; replacing only the requested kind works, old id in `superseded_documents`, hashes kept, case `submitted` again, `verification.resubmitted` emitted |
+| ONBD-T47a | F06, F07 | Only approval activates | Founder, investor and engineer stay `pending_verification` while the case is `submitted` or `auto_passed`; `POST …/verification/continue` → 409 `workspace_not_ready` until an admin approves |
+| ONBD-T47b | F07 | Account activated before approval | Reject moves an already `active` user to `rejected`; a document request moves them to `pending_verification` |
 | ONBD-T48 | F07 | Permissions | No token 401; founder 403; admin without `kyc` 403 `forbidden_role`; admin without MFA 403 `mfa_required`; `kyc` admin 200 |
 | ONBD-T49 | F07 | Queue | Default statuses `auto_passed,needs_review`, oldest `queued_at` first; filter by status list; cursor pagination; item shape; ≤4 queries |
 | ONBD-T50 | F07 | Case detail | Fields as specified incl. threshold string, applicant DOB, profile without phone, history of earlier attempts, CV summary; no raw CV text |

@@ -215,5 +215,19 @@
     "advisory_scope": null,
     "max_output_tokens": 2000,
     "streaming": false
+  },
+  "assistant_classify": {
+    "tier": "classify",
+    "budget_class": "standard",
+    "advisory_scope": "information_only",
+    "max_output_tokens": 400,
+    "streaming": false
+  },
+  "assistant_answer": {
+    "tier": "chat",
+    "budget_class": "standard",
+    "advisory_scope": "information_only",
+    "max_output_tokens": 1200,
+    "streaming": true
   }
 }

@@ -294,3 +294,46 @@ def test_onbd_t47_document_requested_reupload(fake_identity, kyc_admin) -> None:
     assert len(events_of("verification.resubmitted")) == 1
     assert VerificationCase.objects.filter(user=user).count() == 1
     assert User.objects.get(pk=user.pk).status == UserStatus.PENDING_VERIFICATION
+
+
+@pytest.mark.parametrize("role", [Role.FOUNDER, Role.INVESTOR, Role.ENGINEER])
+def test_onbd_t47a_only_an_admin_approval_activates(fake_identity, agreement, kyc_admin, role) -> None:
+    user = pending_user(role)
+    client = api(user)
+    assert submit(client, user).status_code == 201
+
+    def assert_still_waiting(case_status):
+        assert case_of(user).status == case_status
+        r = client.post(f"{VERIFY}/continue")
+        assert r.status_code == 409 and code(r) == "workspace_not_ready"
+        assert User.objects.get(pk=user.pk).status == UserStatus.PENDING_VERIFICATION
+
+    assert_still_waiting("submitted")
+    case = run_checks(str(case_of(user).pk))
+    assert_still_waiting("auto_passed")
+    approved = kyc_admin.post(
+        f"/api/v1/admin/verifications/{case.pk}/decision",
+        {"decision": "approve", "reason": "Documents match the profile."},
+        format="json",
+    )
+    assert approved.status_code == 200
+    assert User.objects.get(pk=user.pk).status == UserStatus.ACTIVE
+    assert client.post(f"{VERIFY}/continue").status_code == (204 if role == Role.FOUNDER else 409)
+
+
+@pytest.mark.parametrize(
+    ("decision", "status"),
+    [("reject", UserStatus.REJECTED), ("request_document", UserStatus.PENDING_VERIFICATION)],
+)
+def test_onbd_t47b_review_of_an_account_activated_before_approval(fake_identity, kyc_admin, decision, status) -> None:
+    """Accounts activated on submission by an earlier release can still be reviewed and lose access."""
+    user = pending_user()
+    submit(api(user), user)
+    case = run_checks(str(case_of(user).pk))
+    User.objects.filter(pk=user.pk).update(status=UserStatus.ACTIVE)
+    body = {"decision": decision, "reason": "The photo is unreadable."}
+    if decision == "request_document":
+        body["kinds"] = ["selfie"]
+    r = kyc_admin.post(f"/api/v1/admin/verifications/{case.pk}/decision", body, format="json")
+    assert r.status_code == 200
+    assert User.objects.get(pk=user.pk).status == status

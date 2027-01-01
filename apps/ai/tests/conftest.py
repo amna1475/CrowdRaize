@@ -94,3 +94,10 @@ def _pace_groq_live_requests(request: pytest.FixtureRequest, monkeypatch: pytest
         raise AssertionError("unreachable")
 
     monkeypatch.setattr(httpx.Client, "send", send)
+
+
+@pytest.fixture
+def rag() -> Any:
+    from tests.advs import Rag
+
+    return Rag()

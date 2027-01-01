@@ -147,13 +147,13 @@ class Release(BaseModel):
 
 
 class Payout(BaseModel):
-    """Money paid from a connected account to its owner's bank (MILE-F05, module rule 4): a founder's release, or a
-    distribution to an investor (DIST-F06)."""
+    """Money paid from the founder's connected account to their bank (MILE-F05, module rule 4)."""
 
     recipient = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="payouts")
     release = models.OneToOneField(Release, on_delete=models.PROTECT, null=True, blank=True, related_name="payout")
-    source = models.CharField(max_length=16, choices=[(s, s) for s in c.PAYOUT_SOURCES], default=c.SOURCE_RELEASE)
-    source_id = models.UUIDField(null=True, blank=True)  # the allocation or earning of another module (DIST-F06)
+    # DIST-A18: what the money is. Only `release` payouts post to the ledger when the bank pays them.
+    source = models.CharField(max_length=20, choices=[(s, s) for s in c.PAYOUT_SOURCES], default=c.SOURCE_RELEASE)
+    source_id = models.UUIDField(null=True, blank=True)
     amount_minor = models.BigIntegerField()
     currency = models.CharField(max_length=3)
     provider_ref = models.CharField(max_length=100, blank=True)

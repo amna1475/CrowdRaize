@@ -1,5 +1,4 @@
-"""How an investor questions a payment (DIST-F04, DIST-A11): a quick challenge, which only holds the payment until an
-Admin has looked, or a formal dispute through CNTR's one raise path (`disputes.raise_`, subject `payout`)."""
+"""An investor's challenge and the `payout` dispute subject (DIST-F04, module rule 11). Both hold one allocation."""
 
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -12,74 +11,60 @@ from crowdraise.disputes.models import CLOSED, Dispute
 from crowdraise.disputes.registry import SubjectContext
 from crowdraise.distributions import constants as c
 from crowdraise.distributions import payout_holds
+from crowdraise.distributions.access import not_found, parse_id
 from crowdraise.distributions.models import Distribution, DistributionAllocation, PayoutHold
-from crowdraise.distributions.reports import checked_reason, not_found
-from crowdraise.platform import settings_service
+from crowdraise.platform import settings as platform_settings
 from crowdraise.platform.errors import DomainError
 
-
-def window_ends_at(distribution: Distribution) -> datetime:
-    return distribution.created_at + timedelta(days=int(settings_service.get(c.WINDOW_SETTING)))
+CHALLENGE_REASON_MIN = 20
 
 
-def _open_status(allocation: DistributionAllocation) -> bool:
-    """Still possible to stop: not sent, not closed and not on its way right now."""
-    return allocation.status in (c.A_PENDING, c.A_HELD) and allocation.transfer_started_at is None
+def window_ends(distribution: Distribution) -> datetime:
+    return distribution.created_at + timedelta(days=platform_settings.get("dispute_window_days"))
 
 
-def can_challenge(distribution: Distribution, allocation: DistributionAllocation, holds: list[PayoutHold]) -> bool:
-    return (
-        _open_status(allocation)
-        and timezone.now() <= window_ends_at(distribution)
-        and not any(hold.source == c.SRC_CHALLENGE for hold in holds)
-    )
-
-
-def challenge(user: User, distribution_id: UUID, allocation_id: UUID, *, reason: str) -> PayoutHold:
-    """Hold the investor's own payment until an Admin decides; everyone else is still paid on time."""
-    own = DistributionAllocation.objects.filter(pk=allocation_id, distribution_id=distribution_id, investor=user)
-    if not own.exists():
-        raise not_found()
-    text = checked_reason(reason, low=c.CHALLENGE_MIN, high=c.CHALLENGE_MAX)
-    with transaction.atomic():
-        distribution, allocation = payout_holds.locked_allocation(allocation_id)
-        if not _open_status(allocation):
-            raise payout_holds.not_challengeable(allocation.status)
-        ends = window_ends_at(distribution)
-        if timezone.now() > ends:
-            raise DomainError(
-                "challenge_window_closed",
-                "The time to question this payment is over.",
-                409,
-                {"window_ends_at": ends.isoformat()},
-            )
-        if any(h.source == c.SRC_CHALLENGE for h in payout_holds.active_for(c.SCOPE_ALLOCATION, allocation.pk)):
-            raise DomainError("already_challenged", "You already questioned this payment.", 409)
-        return payout_holds.create(
-            scope=c.SCOPE_ALLOCATION,
-            target_id=allocation.pk,
-            source=c.SRC_CHALLENGE,
-            reason=text,
-            actor=user,
-        )
-
-
-# --- dispute subject `payout` ----------------------------------------------------------------------------------------
-
-
-def resolve_payout(subject_id: UUID, user: User) -> SubjectContext | None:
-    """Only the allocation's investor may dispute it. Runs inside `disputes.raise_`'s transaction."""
-    if not DistributionAllocation.objects.filter(pk=subject_id, investor=user).exists():
+def _own(user: User, allocation_id: UUID) -> tuple[Distribution, DistributionAllocation] | None:
+    """The investor's own allocation, locked."""
+    if not DistributionAllocation.objects.filter(pk=allocation_id, investor=user).exists():
         return None
-    distribution, allocation = payout_holds.locked_allocation(subject_id)
-    if not _open_status(allocation):
-        raise payout_holds.not_challengeable(allocation.status)
-    current = (
-        Dispute.objects.filter(subject_type=c.SUBJECT_PAYOUT, subject_id=subject_id).exclude(status__in=CLOSED).first()
-    )
-    if current is not None:
-        raise DomainError("dispute_already_open", "A dispute is already open.", 409, {"dispute_id": str(current.pk)})
-    ends = window_ends_at(distribution)
+    return payout_holds.lock_allocation(allocation_id)
+
+
+@transaction.atomic
+def challenge(user: User, distribution_id: str, allocation_id: str, reason: str) -> DistributionAllocation:
+    pk = parse_id(allocation_id)
+    found = _own(user, pk)
+    if found is None or found[0].pk != parse_id(distribution_id):
+        raise not_found()
+    distribution, allocation = found
+    if timezone.now() > window_ends(distribution):
+        raise DomainError("challenge_window_closed", "The time to challenge this payment has passed.", 409)
+    if allocation.status not in (c.PENDING, c.HELD):
+        raise payout_holds.not_challengeable()
+    if PayoutHold.objects.filter(
+        scope=c.SCOPE_ALLOCATION, target_id=pk, source=c.SOURCE_CHALLENGE, status=c.HOLD_ACTIVE
+    ).exists():
+        raise DomainError("already_challenged", "You already challenged this payment.", 409)
+    payout_holds.create(scope=c.SCOPE_ALLOCATION, target_id=pk, source=c.SOURCE_CHALLENGE, reason=reason, actor=user)
+    allocation.refresh_from_db()
+    return allocation
+
+
+# --- the CNTR dispute subject `payout` ----------------------------------------------------------------------------
+
+
+def resolve(subject_id: UUID, user: User) -> SubjectContext | None:
+    found = _own(user, subject_id)
+    if found is None:
+        return None
+    distribution, allocation = found
+    if allocation.status not in (c.PENDING, c.HELD):
+        raise payout_holds.not_challengeable()
+    # CNTR only looks for duplicates of disputes that freeze a contract, so this subject checks its own.
+    open_one = Dispute.objects.filter(subject_type="payout", subject_id=subject_id).exclude(status__in=CLOSED).first()
+    if open_one is not None:
+        raise DomainError("dispute_already_open", "A dispute is already open.", 409, {"dispute_id": str(open_one.pk)})
+    ends = window_ends(distribution)
     return SubjectContext(
         contract=allocation.contract,
         purchase_id=None,
@@ -92,12 +77,12 @@ def resolve_payout(subject_id: UUID, user: User) -> SubjectContext | None:
     )
 
 
-def freeze_payout(dispute: Dispute) -> None:
+def freeze(dispute: Dispute) -> None:
     payout_holds.create(
         scope=c.SCOPE_ALLOCATION,
         target_id=dispute.subject_id,
-        source=c.SRC_DISPUTE,
-        reason=dispute.reason,
+        source=c.SOURCE_DISPUTE,
+        reason="An investor disputed this payment.",
         actor=dispute.raised_by,
         dispute_id=dispute.pk,
     )

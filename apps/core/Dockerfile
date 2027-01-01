@@ -40,5 +40,6 @@ USER app
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=2)"]
-# Shell form so WEB_CONCURRENCY can be set at run time; exec keeps gunicorn as PID 1 for signals.
-CMD ["sh", "-c", "exec gunicorn config.wsgi -b 0.0.0.0:8000 -w ${WEB_CONCURRENCY:-3}"]
+# Shell form so WEB_CONCURRENCY and WEB_THREADS can be set at run time; exec keeps gunicorn as PID 1 for signals.
+# Threads matter: a streamed assistant question holds one while the AI service calls Core back for its tools.
+CMD ["sh", "-c", "exec gunicorn config.wsgi -b 0.0.0.0:8000 -w ${WEB_CONCURRENCY:-3} -k gthread --threads ${WEB_THREADS:-8}"]

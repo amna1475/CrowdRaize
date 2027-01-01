@@ -270,6 +270,8 @@ services:
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-fake}
       EMBEDDING_DIM: ${EMBEDDING_DIM:-1024}
       CHROMA_URL: http://chroma:8000
+      # The assistant's tools (ASST) and the MCP sync (DASH) call Core back.
+      CORE_URL: http://core:8000
       RAG_CHUNK_TOKENS: ${RAG_CHUNK_TOKENS:-800}
       RAG_CHUNK_OVERLAP: ${RAG_CHUNK_OVERLAP:-100}
       RAG_TOP_K: ${RAG_TOP_K:-5}

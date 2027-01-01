@@ -186,14 +186,14 @@ def _apply_level(period_id: Any) -> None:
         period.save(update_fields=["level", "level_changed_at", "updated_at"])
         share = str(pct(period.spent_minor, period.budget_minor))
         data = {"month": period.month, "from": old, "to": new, "pct": share}
-        entry = audit.record(
+        audit.record(
             actor=None,
             action="ai_budget.level_changed",
             target_type="ai_budget_period",
             target_id=period.month,
             data=data,
         )
-        events.emit("ai_budget.level_changed", data, dedupe_key=f"ai_budget.level_changed:{entry.seq}")
+        events.emit("ai_budget.level_changed", data)
         logger.warning("ai_budget.level_changed", **data)
 
 

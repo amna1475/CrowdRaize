@@ -1,24 +1,22 @@
-"""Daily comparison of the ledger with the payment provider's balances (DIST-F07, REL-6, A-26).
+"""Daily reconciliation (DIST-F07, spec §8 M8.9, module rule 9): what the ledger says is at the payment provider
+against what the provider reports. It never changes the ledger or moves money.
 
-The ledger is written first and the provider is called after the commit, so on any night some steps are half done.
-`expected_financial_accounts` and `expected_platform` therefore add those steps to the ledger balances; only a
-difference they don't explain is a mismatch. The job never changes the ledger and never moves money.
+Both expected values include steps in progress, because FUND, MILE and DIST may post the ledger before (or after) the
+provider call. Signs are the ledger's: positive = debit.
 """
 
 import logging
-from collections import defaultdict
-from dataclasses import dataclass, field
-from datetime import date, datetime
+from collections.abc import Callable
+from datetime import date, datetime, timedelta
 from typing import Any
-from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Q, QuerySet, Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
-from crowdraise import events, payments
+from crowdraise import events, ledger
 from crowdraise.distributions import constants as c
-from crowdraise.distributions.models import DistributionAllocation, DistributionRefund, ReconciliationRun
+from crowdraise.distributions.models import DistributionAllocation, ReconciliationRun
 from crowdraise.funding import alerts
 from crowdraise.funding import constants as fc
 from crowdraise.funding.models import HeldPayment, Refund, TreasuryMove, UnmatchedPayment
@@ -26,241 +24,196 @@ from crowdraise.ledger.models import JournalEntry, Posting
 from crowdraise.milestones import constants as mc
 from crowdraise.milestones.models import Payout, Release
 from crowdraise.payments.models import PaymentEvent
+from crowdraise.payments.services import provider
 from crowdraise.platform.errors import DomainError
-from crowdraise.platform.providers.errors import ProviderError
+from crowdraise.platform.providers.errors import ProviderError, ProviderUnavailable
 
 logger = logging.getLogger(__name__)
 
 
-@dataclass
-class Snapshot:
-    """What the ledger says each provider balance should be, read in one transaction."""
-
-    accounts: list[HeldPayment]
-    expected: dict[UUID, int]  # contract id -> its financial account
-    unsettled: set[UUID]  # contracts whose money moved a moment ago or is in the middle of a dispute decision
-    platform: dict[str, int]  # currency -> the platform balance
-    platform_recent: dict[str, bool] = field(default_factory=dict)
+def _sum(queryset: Any, field: str = "amount_minor") -> int:
+    return int(queryset.aggregate(total=Sum(field))["total"] or 0)
 
 
-# --- expected balances -----------------------------------------------------------------------------------------------
+def _recent(queryset: Any, cutoff: datetime, field: str = "updated_at") -> bool:
+    return bool(queryset.filter(**{f"{field}__gt": cutoff}).exists())
 
 
-def _sums(rows: QuerySet[Any], amount: str = "amount_minor") -> dict[UUID, int]:
-    grouped = rows.order_by().values("contract_id").annotate(total=Sum(amount))
-    return {row["contract_id"]: int(row["total"] or 0) for row in grouped if row["contract_id"] is not None}
+def _live_releases() -> Any:
+    """Posted releases whose ledger entry has not been reversed."""
+    return Release.objects.filter(journal_entry__isnull=False, journal_entry__reversals__isnull=True)
 
 
-def _posted_releases() -> QuerySet[Release]:
-    """Releases whose ledger entry stands (not reversed by a dispute decision)."""
-    undone = JournalEntry.objects.filter(reverses=OuterRef("journal_entry"))
-    return Release.objects.filter(journal_entry__isnull=False).filter(~Exists(undone))
-
-
-def expected_financial_accounts() -> dict[UUID, int]:
-    """Per contract, what its financial account should hold:
-
-      ledger `held_payments`                         every paid, unreleased, unrefunded dollar
-    − paid but not moved in yet                      still on the platform balance
-    + an ACH return's money not moved out yet        the ledger already gave it back
-    + net of releases not transferred yet            the ledger already released it
-    + fee of releases not moved to the platform yet  the same, for CrowdRaise's fee
-    − taken out by refunds that are not booked yet   the ledger follows when the bank confirms
-    """
-    total: dict[UUID, int] = defaultdict(int)
-
-    def add(values: dict[UUID, int], sign: int) -> None:
-        for contract_id, amount in values.items():
-            total[contract_id] += sign * amount
-
-    held = Posting.objects.filter(account__kind="held_payments", account__owner_type="contract").order_by()
-    for row in held.values("account__owner_id").annotate(total=Sum("amount_minor")):
-        total[row["account__owner_id"]] += int(row["total"] or 0)
-    moves = TreasuryMove.objects.filter(status__in=(fc.MOVE_PENDING, fc.MOVE_FAILED))
-    add(_sums(moves.filter(direction=fc.MOVE_IN)), -1)
-    add(_sums(moves.filter(direction=fc.MOVE_OUT_REVERSAL)), +1)
-    releases = _posted_releases()
-    add(_sums(releases.filter(transfer_ref=""), "net_minor"), +1)
-    add(_sums(releases.filter(fee_move_ref=""), "fee_minor"), +1)
-    add(_sums(Refund.objects.filter(status__in=fc.REFUND_OPEN), "moved_back_minor"), -1)
+def expected_held(held: HeldPayment) -> int:
+    """What the contract's financial account should hold."""
+    contract_id = held.contract_id
+    # The ledger's held balance: payments in, less releases and refunds.
+    total = ledger.balance(held.ledger_account) if held.ledger_account is not None else 0
+    # Less money paid but never moved into the account (move pending, failed, cancelled or not yet created; a late
+    # payment never gets one).
+    moved_entries = TreasuryMove.objects.filter(
+        contract_id=contract_id, direction=fc.MOVE_IN, status=fc.MOVE_SUCCEEDED
+    ).values_list("journal_entry_id", flat=True)
+    never_moved = (
+        JournalEntry.objects.filter(contract_id=contract_id, kind="payment_in", reversals__isnull=True)
+        .exclude(pk__in=moved_entries)
+        .values_list("pk", flat=True)
+    )
+    total -= _sum(Posting.objects.filter(entry_id__in=never_moved, account_id=held.ledger_account_id))
+    # Plus the returned (ACH) money whose move back out has not happened yet.
+    total += _sum(
+        TreasuryMove.objects.filter(
+            contract_id=contract_id,
+            direction=fc.MOVE_OUT_REVERSAL,
+            status__in=(fc.MOVE_PENDING, fc.MOVE_FAILED),
+        )
+    )
+    # Refunds: a confirmed one lowered the ledger by `amount` but the account only by what was moved back;
+    # an unconfirmed one may already have moved money back while the ledger is unchanged.
+    refunds = Refund.objects.filter(contract_id=contract_id)
+    done = refunds.filter(status=fc.REFUND_SUCCEEDED)
+    total += _sum(done) - _sum(done, "moved_back_minor")
+    total -= _sum(refunds.exclude(status=fc.REFUND_SUCCEEDED), "moved_back_minor")
+    # Plus released money the ledger has let go of but the provider has not: the net before the transfer, the
+    # founder fee before it moves to the platform.
+    releases = _live_releases().filter(contract_id=contract_id)
+    total += _sum(releases.filter(transfer_ref=""), "net_minor")
+    total += _sum(releases.filter(fee_move_ref=""), "fee_minor")
     return total
 
 
-def expected_platform(currency: str, financial_accounts: int) -> int:
-    """What the platform's own balance should be:
+def _returned_requests() -> Any:
+    return PaymentEvent.objects.filter(type="payment_request.returned").values("payment_request_id")
 
-        −`provider_clearing`                everything the ledger places at the provider (credits are money there)
-      − `processing_costs`                  kept by the provider, it never reached a balance
-      − all financial accounts              counted on their own
-      − released, not paid out yet          sits in the founders' connected accounts
-      + parked payments not decided yet     real money that is not in the ledger (net of the provider's cost)
-      − cost of parked payments sent back   the payer got everything, the provider kept its cost
 
-    Distributions need no term: their ledger entry follows the transfer, and the investor's connected account belongs
-    to the investor's side of the ledger from then on.
-    """
-
-    def ledger_total(kind: str) -> int:
-        rows = Posting.objects.filter(account__kind=kind, account__currency=currency)
-        return int(rows.aggregate(total=Sum("amount_minor"))["total"] or 0)
-
-    paid = Payout.objects.filter(release=OuterRef("pk"), status=mc.PAYOUT_PAID)
-    connected = (
-        _posted_releases()
-        .filter(currency=currency)
-        .exclude(transfer_ref="")
-        .filter(~Exists(paid))
-        .aggregate(total=Sum("net_minor"))["total"]
+def _processing_fees(currency: str) -> int:
+    """The processor's fee on every payment received and not returned (its published price table)."""
+    rows = (
+        PaymentEvent.objects.filter(type="payment_request.succeeded", currency=currency, amount_minor__gt=0)
+        .exclude(payment_request_id__in=_returned_requests())
+        .values_list("payment_request_id", "amount_minor")
+        .distinct()
     )
-    parked = UnmatchedPayment.objects.filter(currency=currency, payment_event__type="payment_request.succeeded")
-    open_net = parked.filter(status=fc.UNMATCHED_OPEN).aggregate(
-        amount=Sum("amount_minor"), fee=Sum("payment_event__fee_minor")
+    adapter = provider()
+    total = 0
+    for _, amount in rows:
+        total += adapter.estimate_processing_cost(amount_minor=int(amount or 0), currency=currency, method="ach_debit")
+    return total
+
+
+def expected_platform(currency: str, held_total: int) -> int:
+    """What the platform balance itself should hold, given the expected total of all financial accounts."""
+    clearing = ledger.account("provider_clearing", ("platform", None), currency)
+    # Everything the ledger places at the provider. (`processing_costs` is an expense account: it moves no money.)
+    total = -int(ledger.balance(clearing))
+    # Less the fees the processor kept; the ledger books what was charged to the payer, which may differ.
+    total -= _processing_fees(currency)
+    # Plus money received that fits nothing and is still here (not in the ledger; a refunded one has left).
+    total += _sum(
+        UnmatchedPayment.objects.filter(
+            currency=currency, status__in=(fc.UNMATCHED_OPEN, fc.UNMATCHED_DISMISSED)
+        ).exclude(payment_event__payment_request_id__in=_returned_requests())
     )
-    refunded_fee = parked.filter(status=fc.UNMATCHED_REFUNDED).aggregate(fee=Sum("payment_event__fee_minor"))["fee"]
+    # Less what sits in the contracts' financial accounts.
+    total -= held_total
+    # Less released money in founders' connected accounts or on its way to their bank: the ledger counts it until the
+    # payout is confirmed. (Distribution money left the ledger at the transfer.)
+    total -= _sum(
+        _live_releases().filter(currency=currency).exclude(transfer_ref="").exclude(payout__status=mc.PAYOUT_PAID),
+        "net_minor",
+    )
+    return total
+
+
+def _contract_in_progress(held: HeldPayment, cutoff: datetime) -> bool:
+    contract_id = held.contract_id
     return (
-        -ledger_total("provider_clearing")
-        - ledger_total("processing_costs")
-        - financial_accounts
-        - int(connected or 0)
-        + int(open_net["amount"] or 0)
-        - int(open_net["fee"] or 0)
-        - int(refunded_fee or 0)
-    )
-
-
-def _unsettled(cutoff: datetime) -> set[UUID]:
-    """Contracts to look at tomorrow: something moved after `cutoff`, or a dispute decision is taking a release back
-    (its provider steps are done one by one before the ledger entry is reversed)."""
-    found: set[UUID] = set()
-    recent = Q(updated_at__gte=cutoff)
-    for rows in (
-        TreasuryMove.objects.filter(recent),
-        Release.objects.filter(recent),
-        Refund.objects.filter(recent, contract__isnull=False),
-        _posted_releases().filter(status=mc.RELEASE_REVERSED),
-    ):
-        found.update(rows.order_by().values_list("contract_id", flat=True).distinct())
-    found.discard(None)  # type: ignore[arg-type]
-    return found
-
-
-def _platform_recent(currency: str, cutoff: datetime) -> bool:
-    """Did anything that changes the platform balance happen after `cutoff`?"""
-    recent = Q(updated_at__gte=cutoff)
-    return (
-        PaymentEvent.objects.filter(currency=currency, received_at__gte=cutoff).exists()
-        or Posting.objects.filter(currency=currency, created_at__gte=cutoff).exists()
-        or TreasuryMove.objects.filter(recent, currency=currency).exists()
-        or Refund.objects.filter(recent, currency=currency).exists()
-        or DistributionRefund.objects.filter(recent, currency=currency).exists()
-        or DistributionAllocation.objects.filter(
-            recent, distribution__currency=currency, transfer_started_at__isnull=False
-        ).exists()
-        or _posted_releases().filter(currency=currency, status=mc.RELEASE_REVERSED).exists()
-    )
-
-
-def snapshot(now: datetime | None = None) -> Snapshot:
-    cutoff = (now or timezone.now()) - c.RECENT
-    with transaction.atomic():
-        accounts = list(HeldPayment.objects.exclude(financial_account_id="").order_by("created_at", "id"))
-        expected = expected_financial_accounts()
-        by_currency: dict[str, int] = defaultdict(int)
-        for held in accounts:
-            by_currency[held.currency] += expected.get(held.contract_id, 0)
-        currencies = set(
-            Posting.objects.filter(account__kind="provider_clearing")
-            .order_by()
-            .values_list("currency", flat=True)
-            .distinct()
-        ) | set(by_currency)
-        return Snapshot(
-            accounts=accounts,
-            expected=expected,
-            unsettled=_unsettled(cutoff),
-            platform={code: expected_platform(code, by_currency[code]) for code in sorted(currencies)},
-            platform_recent={code: _platform_recent(code, cutoff) for code in currencies},
+        _recent(JournalEntry.objects.filter(contract_id=contract_id), cutoff, "created_at")
+        or any(
+            _recent(model.objects.filter(contract_id=contract_id), cutoff) for model in (TreasuryMove, Release, Refund)
         )
+        # A dispute is taking a release back: the provider steps run before the ledger reversal.
+        or _live_releases().filter(contract_id=contract_id, status=mc.RELEASE_REVERSED).exists()
+    )
 
 
-# --- the run ---------------------------------------------------------------------------------------------------------
+def _platform_in_progress(cutoff: datetime) -> bool:
+    return (
+        _recent(JournalEntry.objects.all(), cutoff, "created_at")
+        or _recent(PaymentEvent.objects.all(), cutoff, "received_at")
+        or any(
+            _recent(model.objects.all(), cutoff)
+            for model in (TreasuryMove, Release, Refund, Payout, DistributionAllocation)
+        )
+    )
 
 
-def _read(call: Any) -> tuple[int, str]:
-    """`(balance, "")`, or `(0, error code)` when the provider could not answer."""
-    try:
-        return int(call()), ""
-    except ProviderError as exc:
-        return 0, (str(exc) or "provider_error")[:50]
-    except DomainError as exc:  # includes an open circuit breaker
-        return 0, exc.code[:50]
+class _Run:
+    def __init__(self) -> None:
+        self.mismatches: list[dict[str, Any]] = []
+        self.checked = self.skipped = 0
+
+    def compare(self, account: str, expected: int, read: Callable[[], int]) -> None:
+        try:
+            actual = read()
+        except (ProviderError, ProviderUnavailable, DomainError) as exc:
+            self.mismatches.append({"account": account, "error": str(exc)[:200] or "provider_error"})
+            return
+        self.checked += 1
+        if actual != expected:
+            self.mismatches.append({"account": account, "ledger_minor": expected, "provider_minor": actual})
 
 
-def run(run_date: date | None = None, trigger: str = "beat") -> ReconciliationRun:
-    """Compare every balance now and store a new row for `run_date` (today by default)."""
-    if trigger not in c.TRIGGERS:
-        raise ValueError(f"unknown trigger {trigger!r}")
-    ledger = snapshot()
-    provider = payments.provider()
-    mismatches: list[dict[str, Any]] = []
-    checked = skipped = 0
-    for held in ledger.accounts:
-        if held.contract_id in ledger.unsettled:
-            skipped += 1
+def run(run_date: date | None = None, trigger: str = "command") -> ReconciliationRun:
+    """One full comparison, stored as a new row. A skipped row is checked again the next day."""
+    now = timezone.now()
+    cutoff = now - timedelta(minutes=c.RECONCILE_GRACE_MINUTES)
+    result = _Run()
+    currencies: dict[str, int] = {"USD": 0}  # currency → expected total of the financial accounts
+    payments = provider()
+    accounts = HeldPayment.objects.exclude(Q(financial_account_id="") | Q(ledger_account__isnull=True))
+    for held in accounts.select_related("ledger_account").order_by("created_at", "id").iterator(chunk_size=500):
+        expected = expected_held(held)
+        currencies[held.currency] = currencies.get(held.currency, 0) + expected
+        if _contract_in_progress(held, cutoff):
+            result.skipped += 1
             continue
         account_id = held.financial_account_id
-        actual, error = _read(lambda ref=account_id: provider.financial_account_balance(ref))
-        checked += 1
-        _compare(mismatches, account_id, ledger.expected.get(held.contract_id, 0), actual, error)
-    for currency, expected in ledger.platform.items():
-        actual, error = _read(lambda code=currency: provider.platform_balance(code))
-        if not error and actual != expected and ledger.platform_recent[currency]:
-            skipped += 1  # money is moving right now; tomorrow's run looks again
+        result.compare(account_id, expected, lambda: payments.financial_account_balance(account_id))  # noqa: B023
+    for currency, held_total in currencies.items():
+        if _platform_in_progress(cutoff):
+            result.skipped += 1
             continue
-        checked += 1
-        _compare(mismatches, f"platform:{currency}", expected, actual, error)
-    return _store(run_date or timezone.now().date(), trigger, mismatches, checked, skipped)
-
-
-def _compare(found: list[dict[str, Any]], account: str, expected: int, actual: int, error: str) -> None:
-    if error:
-        found.append({"account": account, "error": error})
-    elif actual != expected:
-        found.append({"account": account, "ledger_minor": expected, "provider_minor": actual})
-
-
-def _store(
-    run_date: date, trigger: str, mismatches: list[dict[str, Any]], checked: int, skipped: int
-) -> ReconciliationRun:
+        result.compare(
+            f"platform:{currency}",
+            expected_platform(currency, held_total),
+            lambda: payments.platform_balance(currency),  # noqa: B023 - called at once
+        )
     with transaction.atomic():
         row = ReconciliationRun.objects.create(
-            run_date=run_date,
-            trigger=trigger,
-            status=c.RUN_MISMATCHES if mismatches else c.RUN_OK,
-            mismatches=mismatches,
-            checked=checked,
-            skipped=skipped,
+            run_date=run_date or now.date(),
+            status=c.RUN_MISMATCHES if result.mismatches else c.RUN_OK,
+            mismatches=result.mismatches,
+            checked=result.checked,
+            skipped=result.skipped,
             finished_at=timezone.now(),
+            trigger=trigger,
         )
-        if mismatches:
-            _alert(row, len(mismatches))
-    log = logger.error if mismatches else logger.info
-    log(
-        "distributions.reconciled",
-        extra={"run_id": str(row.pk), "checked": checked, "skipped": skipped, "mismatches": len(mismatches)},
-    )
+        if result.mismatches:
+            _alert(row)
+    logger.info("distributions.reconciled", extra={"run_id": str(row.pk), "status": row.status})
     return row
 
 
-def _alert(row: ReconciliationRun, count: int) -> None:
-    """Counts only: the figures are on the admin page."""
+def _alert(row: ReconciliationRun) -> None:
+    count = len(row.mismatches)
     payload = {"run_id": str(row.pk), "count": count}
     events.emit("reconciliation.mismatch", payload, dedupe_key=f"reconciliation.mismatch:{row.pk}")
     alerts.notify_admins(
         "reconciliation.mismatch",
-        body=f"{count} balance(s) at the payment provider differ from the ledger. Please check them.",
+        body=f"The daily reconciliation found {count} account(s) that do not match. Please review them.",
         payload=payload,
-        area=c.RECONCILE_AREA,
+        area=c.MONITORING_AREA,
         path="/admin/reconciliation",
         dedupe_key=f"reconciliation.mismatch:{row.pk}",
     )

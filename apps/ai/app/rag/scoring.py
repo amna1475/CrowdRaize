@@ -10,9 +10,10 @@ def confidence(similarities: list[float]) -> float:
     """0.7 x best + 0.3 x mean of the best three, rounded half-up to 3 decimals; 0.0 without hits."""
     if not similarities:
         return 0.0
-    best = sorted(similarities, reverse=True)[:3]
-    value = 0.7 * best[0] + 0.3 * (sum(best) / len(best))
-    return float(Decimal(str(value)).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP))
+    # Decimal all the way: in floats an exact half such as 0.7495 becomes 0.74949... and rounds down.
+    best = [Decimal(str(value)) for value in sorted(similarities, reverse=True)[:3]]
+    value = Decimal("0.7") * best[0] + Decimal("0.3") * sum(best) / len(best)
+    return float(value.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP))
 
 
 def route(score: float, threshold: float | None = None) -> Literal["kb", "web"]:

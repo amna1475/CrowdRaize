@@ -66,6 +66,18 @@ def _empty_audit_table_for_transactional_tests(request: pytest.FixtureRequest) -
             cursor.execute("ALTER TABLE audit_auditlog ENABLE TRIGGER USER")
 
 
+@pytest.fixture(autouse=True)
+def _audit_entries_without_commit(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test without `transaction=True` runs in a transaction that is never committed, so audit entries, which are
+    normally appended at commit, are appended at once there."""
+    from crowdraise.audit.db.base import DatabaseWrapper
+
+    marker = request.node.get_closest_marker("django_db")
+    committing = marker is not None and marker.kwargs.get("transaction", False)
+    if not committing and not {"transactional_db", "live_server"} & set(request.fixturenames):
+        monkeypatch.setattr(DatabaseWrapper, "appends_audit_at_commit", False)
+
+
 @pytest.fixture(autouse=True, scope="session")
 def _celery_in_memory_broker() -> Iterator[None]:
     """Tests never publish to the real Redis broker (stale messages would reach a developer's worker); the one test

@@ -12,7 +12,7 @@ import { StepFrame } from "../components/Bits";
 import { continueVerification } from "../api";
 import { useEligibility, useVerification } from "../hooks";
 
-/** Shown right after document submission: lets the user jump straight into their dashboard without waiting on admin review. */
+/** Shown after document submission. The workspace opens only when an admin has approved the case; `useVerification` polls until then. */
 export function StatusPage() {
   const q = useVerification();
   const elig = useEligibility();
@@ -35,7 +35,7 @@ export function StatusPage() {
   }
   if (q.isError) return <LoadError error={q.error} onRetry={() => q.refetch()} what="Your verification status" />;
   const c = q.data;
-  const readyForDashboard = ["submitted", "auto_passed", "needs_review", "approved"].includes(c.status);
+  const inReview = ["submitted", "auto_passed", "needs_review"].includes(c.status);
   const ctaLabel = role === "founder" ? "Let's fund your startup" : "Go to your dashboard";
 
   async function goDashboard() {
@@ -58,13 +58,18 @@ export function StatusPage() {
 
   return (
     <StepFrame title="Identity verification" intro={`Attempt ${c.attempt}, submitted ${formatDate(c.submitted_at)}.`}>
-      {readyForDashboard && (
+      {inReview && (
+        <Alert tone="info" title="Your documents are in review">
+          We'll let you know when the review is done. Your workspace opens once your identity is approved.
+        </Alert>
+      )}
+      {c.status === "approved" && (
         <Alert tone="success" title="You are all set">
           <span className="flex items-center gap-1.5">
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             {role === "founder"
-              ? "Your documents are submitted and your founder workspace is ready."
-              : "Your documents are submitted and your workspace is ready."}
+              ? "Your identity is verified and your founder workspace is ready."
+              : "Your identity is verified and your workspace is ready."}
           </span>
           <Button type="button" className="mt-3 w-auto" loading={opening} loadingLabel="Opening your workspace…" onClick={() => void goDashboard()}>
             <span className="inline-flex items-center gap-2">

@@ -101,9 +101,10 @@ flowchart TD
 - [ ] Implementation Report (Section 9) filled with real command output
 - [ ] No TODOs, hard-coded secrets or skipped tests left behind
 
-## 9. Implementation Report (left blank; the Implementer fills this in)
-- Files created/modified (with one-line purpose each)
-- Public interface as actually built (signatures/routes), including any deviations from Section 4 and why
-- Commands run and real results (`make lint`, `make test` summary line, manual checks)
-- Notes for the next engineer: how to call and extend this feature, pitfalls
-- Known limitations and follow-ups
+## 9. Implementation Report
+- Files: `apps/ai/app/graphs/{assistant,assistant_routing}.py`, `prompts/assistant_classify/v1.md`, `packages/schemas/ai/{assistant_intent.v1.json,tasks.v1.json}`.
+- Interface: `assistant.route(request, ctx, gateway, core)` yields `intent`, `tool_call`, then `results`, or `refusal`.
+- Deviations: a code check of the question against every other startup name runs before the model call; mentions the question never contained are ignored; `jira_search` uses "block" when the classifier gives no term; the classifier ignores `model_override` (stays on the small model).
+- Notes: add new tools in `INTENT_TOOLS`.
+- Limitations: a startup named like an ordinary word can cause a wrong refusal; Real-model latency not measured.
+- Full suite: run once at the end over F01 to F04 together (not separately after each feature). `make lint` stops at `check-env` on two variables missing from `.env.example` that predate ASST, so ruff, format and mypy were run per app (no findings in ASST files; `makemigrations --check`: no changes).

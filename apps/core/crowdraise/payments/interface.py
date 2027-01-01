@@ -126,6 +126,27 @@ class PaymentProvider(ABC):
         """
 
     @abstractmethod
+    def transfer_from_platform(
+        self,
+        *,
+        connected_account_id: str,
+        amount_minor: int,
+        currency: str,
+        transfer_group: str,
+        source_charge_id: str | None = None,
+        idempotency_key: str,
+    ) -> TransferResult:
+        """Pay a connected account from the platform balance (DIST-A17: distributions; MKT: seller earnings).
+
+        Stripe: a Connect Transfer with `source_transaction`. Not enough balance → `status="failed"`,
+        `insufficient_funds`.
+        """
+
+    @abstractmethod
+    def platform_balance(self, currency: str) -> int:
+        """Balance held on the platform account itself in minor units; negative after an ACH return is possible."""
+
+    @abstractmethod
     def reverse_transfer(
         self, *, transfer_id: str, amount_minor: int, to_financial_account_id: str, idempotency_key: str
     ) -> TransferResult:

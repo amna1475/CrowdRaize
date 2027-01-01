@@ -91,9 +91,22 @@ flowchart LR
 - [ ] Implementation Report (Section 9) filled with real command output
 - [ ] No TODOs, hard-coded secrets or skipped tests left behind
 
-## 9. Implementation Report (left blank; the Implementer fills this in)
-- Files created/modified (with one-line purpose each)
-- Public interface as actually built (Make targets, report format), including any deviations from Section 4 and why
-- Commands run and real results (`make rag-eval` table and accuracy, the three deliberate-break results, determinism check)
-- Notes for the next engineer: how to add a question or a startup
-- Known limitations and follow-ups
+## 9. Implementation Report
+
+Built 2026-12-29.
+
+**Files** (`apps/ai/tests/rag_eval/`): `fixtures/` (4 documents), `questions.json` (60 questions), `runner.py` (app, indexing, recording store, SSE parsing, all checks), `advice.py` (forbidden phrases), `conftest.py`, `test_rag_eval.py`, `test_live.py`, `report.py`, `README.md`. Also the root `Makefile` (`rag-eval`, `rag-eval-live`) and `.gitignore`.
+
+**Deviations**
+- The recording store and the ask helper live in `runner.py`, not `conftest.py`, because `report.py` runs outside pytest and needs them too.
+- Questions that name the other startup only indirectly expect route `any`: only the leakage checks judge them.
+- The report also has `by_mode`.
+- **CI is not wired**: the repository has no `.github/workflows/ci.yml`.
+
+**Results**
+- `make rag-eval`: 67 passed, then 60 of 60 routes correct. Mean confidence: answerable 0.911, absent 0.507, contradictory 0.882. Lowest answerable 0.841, highest absent 0.528.
+- Determinism: two reports are identical except `generated_at`.
+- Deliberate breaks, each restored: `RAG_CONFIDENCE_THRESHOLD=0.99` fails 26 questions (accuracy 56.67 %, exit 1); retrieval over every collection gives 50 leakage failures (exit 1); removing the other-startup guard fails the 10 refusal questions (exit 1, although route accuracy is still 98.33 %). `RAG_EVAL_MIN_ACCURACY=1.01` exits 1.
+- `make rag-eval-live` was not run (it needs a paid key).
+
+**Known limits**: confidence comes from a word-counting fake embedder, so these numbers say nothing about a real provider. See the harness README for how to add a question or a startup.

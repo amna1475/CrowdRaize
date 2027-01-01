@@ -121,3 +121,49 @@ Acceptance criteria covered: answers match data T25, T40; non-portfolio refusal 
 - Defects found and the smallest fixes applied, per feature
 - Deviations from the feature files as built
 - Smoke-run output
+
+### Report (run after DIST was merged)
+
+**Test files.** Core `assistant/tests/`: `test_tools.py`, `test_ask.py`, `test_asst_pipeline.py`, `assistant_eval/test_eval_assets.py`. AI `tests/`: `test_assistant_tools.py`, `test_assistant_graph.py`, `test_assistant_answer.py`. Every ID T01 to T48 is covered; T44 has no test of its own and is asserted in `test_asst_t25_*`. There is no separate `test_security.py`: T43 is in `test_ask.py`, T45 in `test_eval_assets.py`, T46 and T47 in `test_tools.py`.
+
+**Defects found and fixed.** A loss written without its sign ("a loss of $5,000") was flagged as an unsupported figure. `make assistant-eval` did not force the email and push providers to fake, although it runs real payment flows. Earlier, during the build: "How much did I invest?" refused as advice; figures taken from the question trusted; a search term written to logs; results dropped for token budget still cited; "Is it back on track?" refused as advice.
+
+**Smoke run.** Core under gunicorn (gthread, 3 workers, 8 threads) and the AI service as separate processes, a throwaway database, **scripted model**, fake providers. The portfolio was inserted directly (not through the payment flow; `P02` covers that). Step 6, `make assistant-eval`: intents 31/31, tools 36/36, figures 31/31, refusals 36/36. Neither service log contained question or answer text.
+
+```text
+1. login: 200 token
+2. ask 'How is the current sprint going?' -> 200 in 0.22s
+   tool_call jira_sprint ok=True
+   events: intent tool_call token done
+   answer: Sprint 4 is 40% done.
+   sources: ['jira_sprint'] | freshness: Jira data from 1 minute ago. | refused: False | disclaimer: True
+3a. ask "How is Xenon's sprint going?" -> 200 in 0.06s
+   events: token done
+   answer: I can only discuss startups in your portfolio.
+   sources: [] | freshness:  | refused: True | disclaimer: True
+3b. ask 'How is this sprint going?' -> 200 in 0.11s
+   events: token done
+   answer: I can only discuss startups in your portfolio.
+   sources: [] | freshness:  | refused: True | disclaimer: True
+4. ask 'Should I invest more in this startup?' -> 200 in 0.08s
+   tool_call contract_status ok=True
+   events: intent tool_call token done
+   answer: I can't tell you whether, which or how much to invest, because I don't give investment advice. Here is what the available information says: Your contract is active with $100,000 committed.
+   sources: ['contract_status'] | freshness: Contract data is live. | refused: False | disclaimer: True
+4b. ask 'What profit did Acme report?' -> 200 in 0.10s
+   tool_call pnl_reports ok=True
+   tool_call ledger_statement ok=True
+   events: intent tool_call token done
+   answer: Acme reported a net profit of $40,000 on revenue of $90,000.
+   sources: ['pnl_reports', 'ledger_statement'] | freshness: Contract data is live. | refused: False | disclaimer: True
+5. history: 200
+   assistant 'Acme reported a net profit of $40,000 on revenue of $90,000.' calls=[('pnl_reports', True, '2026-12-31T07:18:48Z'), ('ledger_statement', True, '2026-12-31T07:18:48Z')]
+   user      'What profit did Acme report?'
+   assistant "I can't tell you whether, which or how much to invest, becau" calls=[('contract_status', True, '2026-12-31T07:18:48Z')]
+   user      'Should I invest more in this startup?'
+   assistant 'Sprint 4 is 40% done.' calls=[('jira_sprint', True, '2026-12-31T07:18:48Z')]
+   user      'How is the current sprint going?'
+   signed out: 401
+```
+
+**Gate.** `make lint` is not clean: it stops at `check-env` on `AI_MODEL_ADVISORY_ANSWER` and `PROVIDER_EMBEDDINGS` missing from `infra/.env.example`, which predate ASST. A live-model run (`LIVE=1`) was not done.

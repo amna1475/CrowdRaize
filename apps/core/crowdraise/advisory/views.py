@@ -6,7 +6,7 @@ from typing import Any, cast
 from django.db.models import QuerySet
 from django.http import StreamingHttpResponse
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiExample, OpenApiParameter, OpenApiResponse, extend_schema
+from drf_spectacular.utils import OpenApiExample, OpenApiParameter, OpenApiResponse
 from rest_framework.generics import ListAPIView
 from rest_framework.renderers import BaseRenderer, JSONRenderer
 from rest_framework.request import Request
@@ -17,6 +17,7 @@ from crowdraise.accounts.models import User
 from crowdraise.advisory import feasibility, services
 from crowdraise.advisory import serializers as s
 from crowdraise.advisory.models import AdvisorySession
+from crowdraise.onboarding.api.docs import schema
 from crowdraise.platform.pagination import CursorPagination
 from crowdraise.platform.throttling import AIUserThrottle, GlobalUserThrottle
 
@@ -35,6 +36,37 @@ STREAM_ERRORS = [
     (503, "ai_unavailable", "The AI service is temporarily unavailable."),
     (503, "ai_paused", "This AI feature is paused."),
 ]
+
+
+FEASIBILITY_EXAMPLE = {
+    "startup_id": "0b8f4a52-6c1e-4d0b-9f57-2a1d3c4e5f60",
+    "version": 3,
+    "context_version": 5,
+    "generated_at": "2026-12-02T10:00:00Z",
+    "score": 72,
+    "verdict": "strong",
+    "verdict_note": feasibility.VERDICT_NOTE,
+    "sections": {
+        "financial": {
+            "unit_economics": {},
+            "revenue_streams": [],
+            "use_of_funds": [{"item": "Engineering", "pct": "60.00"}],
+            "projection": [],
+            "assumptions": [],
+            "break_even_month": {"value": 14, "basis": "Projection"},
+        },
+        "legal_regulatory": {"items": []},
+        "operational": {"team_gaps": [], "milestones": []},
+    },
+    "facts": {"startup_name": "Acme", "funding_ask_minor": 75000000, "currency": "USD", "equity_pct": "10.00"},
+    "assumptions_and_gaps": [],
+    "download_url": None,
+    "download_expires_at": None,
+    "ai_generated": True,
+    "ai_model": "model-id",
+    "ai_prompt_version": "artifact_feasibility@v1",
+    "advisory_scope": "information_only",
+}
 
 
 def _examples(errors: list[tuple[int, str, str]]) -> list[OpenApiExample]:
@@ -70,7 +102,7 @@ class SessionListCreateView(ListAPIView[AdvisorySession]):
         startup_id = self.request.query_params.get("startup_id")
         return services.list_sessions(cast("User", self.request.user), startup_id)
 
-    @extend_schema(
+    @schema(
         operation_id="advisory_sessions_list",
         parameters=[OpenApiParameter("startup_id", OpenApiTypes.UUID, required=False)],
         responses=s.SessionSerializer(many=True),
@@ -79,7 +111,7 @@ class SessionListCreateView(ListAPIView[AdvisorySession]):
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)
 
-    @extend_schema(
+    @schema(
         operation_id="advisory_sessions_create",
         request=s.SessionCreateSerializer,
         responses={201: s.SessionSerializer},
@@ -99,9 +131,7 @@ class SessionListCreateView(ListAPIView[AdvisorySession]):
 class SessionDetailView(APIView):
     throttle_classes = (GlobalUserThrottle,)
 
-    @extend_schema(
-        operation_id="advisory_sessions_retrieve", responses=s.SessionDetailSerializer, examples=_examples(ERRORS)
-    )
+    @schema(operation_id="advisory_sessions_retrieve", responses=s.SessionDetailSerializer, examples=_examples(ERRORS))
     def get(self, request: Request, session_id: str) -> Response:
         session = services.get_session(cast("User", request.user), session_id)
         rows, truncated = services.messages(session)
@@ -115,7 +145,7 @@ class MessageCreateView(APIView):
     throttle_classes = (GlobalUserThrottle, AIUserThrottle)
     renderer_classes = (JSONRenderer, EventStreamRenderer)
 
-    @extend_schema(
+    @schema(
         operation_id="advisory_messages_create",
         request=s.MessageCreateSerializer,
         responses={(200, "text/event-stream"): OpenApiResponse(OpenApiTypes.STR)},
@@ -138,15 +168,18 @@ class MessageCreateView(APIView):
 class FeasibilityView(APIView):
     throttle_classes = (GlobalUserThrottle,)
 
-    @extend_schema(
+    @schema(
         operation_id="startups_feasibility",
         responses=OpenApiTypes.OBJECT,
-        examples=_examples(
-            [
-                (404, "not_found", "Not found."),
-                (404, "feasibility_not_found", "The feasibility report isn't available yet."),
-            ]
-        ),
+        examples=[
+            OpenApiExample("report", value=FEASIBILITY_EXAMPLE, response_only=True, status_codes=["200"]),
+            *_examples(
+                [
+                    (404, "not_found", "Not found."),
+                    (404, "feasibility_not_found", "The feasibility report isn't available yet."),
+                ]
+            ),
+        ],
     )
     def get(self, request: Request, startup_id: str) -> Response:
         response = Response(feasibility.report(cast("User", request.user), startup_id))

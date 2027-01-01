@@ -47,6 +47,18 @@ They refine `module.md` where it differs from the code. Rows marked **(owner)** 
 | DIST-A23 | Movements younger than 15 minutes are skipped until the next day. | Avoids false alarms. |
 | DIST-A24 | The founder pays the processing cost on top of the distribution, as investors do when funding. **(owner)** | Otherwise the platform balance would be short by the cost and the last transfer would fail. |
 
+## Choices made while building (please confirm)
+| ID | Choice | Why |
+|---|---|---|
+| B1 | Admins with the `payouts` permission can read P&L reports. | They decide them and the holds. |
+| B2 | A loss is carried only from a period in which some distribution contract had been active by its end. | Otherwise losses from before any contract would cut investors' payments. |
+| B3 | An ACH return after a refund to the founder is treated like one after a transfer: hold and alert, no reversal. | Money has already left the platform. |
+| B4 | `approve` answers 200 `approved` without a link when the provider is down; `funding-link` retries. | The approval itself succeeded. |
+| B5 | A transfer is claimed per allocation (`transfer_started_at`), not with one lock per distribution. | The claim alone prevents a second transfer. |
+| B6 | A distribution whose allocations are all held completes. Releasing a hold pays it and moves that contract. | F06: held allocations do not block completion. |
+| B7 | Reconciliation expects each processor fee from the provider's price table, not the webhook's `fee_minor`. | The fee is not stored. A real adapter should store it. |
+| B8 | The platform balance is skipped when anything moved in the last 15 minutes. | A busy platform could be skipped many nights; revisit before launch. |
+
 ## Open questions for the project owner
 
 | ID | Question | Built until answered |
@@ -163,6 +175,10 @@ erDiagram
     date run_date
     string status "ok|mismatches"
     json mismatches
+    int checked
+    int skipped
+    string trigger "beat|command"
+    datetime finished_at
   }
 ```
 

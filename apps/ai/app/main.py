@@ -15,6 +15,7 @@ from app.logging import configure_logging
 from app.mcp.routes import router as mcp_router
 from app.middleware import RequestIdMiddleware
 from app.providers.embeddings import adapter_name, get_embedder
+from app.routers.assistant import router as assistant_router
 from app.routers.embeddings import router as embeddings_router
 from app.routers.mentor import router as mentor_router
 from app.routers.rag_answer import router as rag_answer_router
@@ -43,6 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(rag_index_router)
     app.include_router(rag_answer_router)
     app.include_router(mentor_router)
+    app.include_router(assistant_router)
 
     @app.get("/health/live")
     def health_live() -> dict[str, str]:

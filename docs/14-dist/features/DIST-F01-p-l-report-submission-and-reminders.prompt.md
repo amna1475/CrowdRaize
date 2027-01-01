@@ -95,9 +95,10 @@ sequenceDiagram
 - [ ] Implementation Report (Section 9) filled with real command output
 - [ ] No TODOs, hard-coded secrets or skipped tests left behind
 
-## 9. Implementation Report (left blank; the Implementer fills this in)
-- Files created/modified (with one-line purpose each)
-- Public interface as actually built (signatures/routes), including any deviations from Section 4 and why
-- Commands run and real results (`make lint`, `make test` summary line, manual checks)
-- Notes for the next engineer: how to call and extend this feature, pitfalls
-- Known limitations and follow-ups
+## 9. Implementation Report
+- Files:
+  - distributions/{models,services,periods,entitlements,reminders,access}.py, api/{views,serializers,urls}.py: reports, reminders, attachment access
+  - deals/terms.py: optional `distribution_frequency`, `distribution_ratio_pct` on equity terms
+- Interface: `GET|POST /startups/{id}/pnl`, `GET /pnl/{id}`, `POST /admin/pnl/{id}/decision`; beat `distributions.process_pnl_reminders`; events `pnl.submitted|accepted|rejected`.
+- Tests: tests/test_pnl.py (T01–T10). The last full-suite result is in the branch's final report.
+- Live check: a throwaway script ran the main journeys against a running server and Celery worker (fake providers). P&L, distribution reads, approval, challenge, payout onboarding, dashboards, the calculator and the admin list went over HTTP; events, transfers and webhooks ran in the worker. Contract setup (with a backdated activation), hold create/release/correct, the retry confirmation and reconciliation (with the clock moved on) were direct Python calls; beat did not run, so the daily task was queued by hand. It is not a line-by-line run of section 7.

@@ -118,8 +118,8 @@ def test_cntr_f05_windows_and_subject_rollback(monkeypatch: pytest.MonkeyPatch) 
     assert submit("contract").json()["error"]["code"] == "dispute_window_closed"
     # MILE-F10 registers `milestone`; `purchase` stays unregistered until MKT.
     assert submit("purchase").json()["error"]["code"] == "subject_type_unavailable"
-    others = {k: v for k, v in registry._subjects.items() if k != "payout"}  # DIST-F04 registers the real one
-    monkeypatch.setattr(registry, "_subjects", others)
+    monkeypatch.setattr(registry, "_subjects", registry._subjects.copy())
+    registry._subjects.pop("payout", None)  # DIST-F04 registers it; this test plugs in its own
     frozen: list[Any] = []
 
     def resolve(pk: Any, user: Any) -> registry.SubjectContext:

@@ -1,61 +1,69 @@
 """Celery tasks of the distributions app."""
 
-from uuid import UUID
-
 from celery import shared_task
 
 
 @shared_task(name="distributions.process_pnl_reminders", ignore_result=True)
-def process_pnl_reminders_task() -> int:
-    """Hourly (beat): P&L reminders 7 days and 1 day before a report is due (DIST-F01)."""
+def process_pnl_reminders_task() -> dict[str, int]:
+    """Hourly (beat): P&L due reminders (DIST-F01)."""
     from crowdraise.distributions import reminders
 
     return reminders.process()
 
 
-@shared_task(name="distributions.funding_reminders", ignore_result=True)
-def funding_reminders_task() -> int:
-    """Daily (beat): approved distributions the founder has not paid (DIST-F05)."""
+@shared_task(name="distributions.refund", ignore_result=True)
+def refund_task(refund_id: str) -> bool:
+    """One automatic attempt to return money to a founder (DIST-F05); safe to rerun."""
     from crowdraise.distributions import funding
 
-    return funding.remind_unpaid()
+    return funding.execute_refund(refund_id)
 
 
 @shared_task(name="distributions.run_batch", ignore_result=True)
 def run_batch_task(distribution_id: str) -> dict[str, int]:
-    """Send a paid distribution's waiting allocations (DIST-F06); safe to rerun."""
+    """Send a funded distribution (DIST-F06); safe to rerun."""
     from crowdraise.distributions import batch
 
-    return batch.run(UUID(distribution_id))
+    return batch.run(distribution_id)
 
 
-@shared_task(name="distributions.send_allocation", ignore_result=True)
-def send_allocation_task(allocation_id: str) -> bool:
-    """The one automatic retry of a failed transfer (DIST-F06)."""
+@shared_task(name="distributions.run_for_investor", ignore_result=True)
+def run_for_investor_task(user_id: str) -> None:
+    """An investor's payout account became active (DIST-F06)."""
+    from uuid import UUID
+
     from crowdraise.distributions import batch
 
-    return batch.retry_scheduled(UUID(allocation_id))
+    batch.run_for_investor(UUID(user_id))
+
+
+@shared_task(name="distributions.transfer_allocation", ignore_result=True)
+def transfer_task(allocation_id: str) -> bool:
+    """The one automatic retry of a failed transfer."""
+    from crowdraise.distributions import batch
+
+    return batch.send(allocation_id)
 
 
 @shared_task(name="distributions.run_pending", ignore_result=True)
 def run_pending_task() -> int:
-    """Daily at 06:00 UTC (beat): every paid distribution with something left to send (DIST-F06)."""
+    """Daily (beat): allocations still waiting, including holds released after completion."""
     from crowdraise.distributions import batch
 
     return batch.run_pending()
 
 
-@shared_task(name="distributions.execute_refund", ignore_result=True)
-def execute_refund_task(refund_id: str) -> bool:
-    """One attempt to give a correction's difference back to the founder (DIST-F05)."""
-    from crowdraise.distributions import refunds
+@shared_task(name="distributions.funding_reminders", ignore_result=True)
+def funding_reminders_task() -> dict[str, int]:
+    """Daily (beat): approved distributions that are still unpaid (DIST-F05)."""
+    from crowdraise.distributions import funding
 
-    return refunds.execute(UUID(refund_id))
+    return funding.process_reminders()
 
 
 @shared_task(name="distributions.reconcile", ignore_result=True)
 def reconcile_task() -> str:
-    """Daily at 02:00 UTC (beat): compare the ledger with the provider's balances (DIST-F07)."""
+    """Daily (beat): compare the ledger with the provider (DIST-F07)."""
     from crowdraise.distributions import reconcile
 
     return reconcile.run(trigger="beat").status

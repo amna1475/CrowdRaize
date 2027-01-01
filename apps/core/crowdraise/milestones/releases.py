@@ -472,6 +472,14 @@ def process_pending(now: Any = None) -> dict[str, int]:
 # --- retries ---------------------------------------------------------------------------------------------------------
 
 
+def transfer_amount(release_id: UUID) -> tuple[int, str] | None:
+    return Release.objects.filter(pk=release_id).values_list("net_minor", "currency").first()
+
+
+def fee_amount(release_id: UUID) -> tuple[int, str] | None:
+    return Release.objects.filter(pk=release_id).values_list("fee_minor", "currency").first()
+
+
 def retry_executor(request: Any) -> bool:
     """`retries` executor for kind `payout` (MILE-A7): one Admin-confirmed attempt, dispatched on `ref_type`."""
     from crowdraise.milestones import payouts

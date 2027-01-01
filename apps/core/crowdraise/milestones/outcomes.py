@@ -387,6 +387,14 @@ def rerun(dispute_id: UUID, *, automatic: bool) -> bool:
     return True
 
 
+def retry_amount(dispute_id: UUID) -> tuple[int, str] | None:
+    """Only refunding a disputed release opens a request (`_provider_step`): its gross goes back to the investor."""
+    release_id = Dispute.objects.filter(pk=dispute_id).values_list("subject_id", flat=True).first()
+    if release_id is None:
+        return None
+    return Release.objects.filter(pk=release_id).values_list("gross_minor", "currency").first()
+
+
 def retry_executor(request: Any) -> bool:
     """`retries` executor for kind `dispute_apply`: one Admin-confirmed rerun of `apply_outcome`."""
     return rerun(request.ref_id, automatic=False)

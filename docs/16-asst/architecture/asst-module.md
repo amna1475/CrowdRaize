@@ -62,14 +62,14 @@ If a name differs when you build, adapt the call site and record it in your repo
 flowchart TB
   INV[Investor] --> F03
   subgraph CORE["Core: crowdraise.assistant"]
-    F01[F01 tools + portfolio guard ⬜ planned]
-    F03[F03 ask, stream, history ⬜ planned]
+    F01[F01 tools + portfolio guard ✅ built]
+    F03[F03 ask, stream, history ✅ built]
   end
   subgraph AI["AI service"]
-    F02[F02 classify + route graph ⬜ planned]
-    ANS[F03 answer route ⬜ planned]
+    F02[F02 classify + route graph ✅ built]
+    ANS[F03 answer route ✅ built]
   end
-  F04[F04 evaluation set ⬜ planned]
+  F04[F04 evaluation set ✅ built]
   WEB[F05 web assistant - frontend engineer]
   F03 --> F02 --> ANS --> F03
   F02 -- service JWT, GET only --> F01
@@ -79,7 +79,7 @@ flowchart TB
   WEB -.SSE.-> F03
 ```
 
-## Data model (planned)
+## Data model (as built)
 
 ```mermaid
 erDiagram
@@ -97,7 +97,7 @@ erDiagram
     string role "user|assistant"
     text content
     json intent
-    json tool_calls "tool, args, ts, ok"
+    json tool_calls "tool, startup_id, args, ts, ok, reason, duration_ms"
     json sources "tool, fetched_at, ref"
     string freshness_note
     bool refused
@@ -114,3 +114,16 @@ erDiagram
 |---|---|---|---|---|---|
 | `assistant_classify` | classify | standard | information_only | no | F02 |
 | `assistant_answer` | chat | standard | information_only | yes | F03 |
+
+## As built (differences from the plan)
+
+| Topic | What was built |
+|---|---|
+| `pnl_reports` | Added after DIST was merged: the newest 8 `accepted` reports (period, currency, revenue, expenses, net profit; no founder notes), needs a contract. `financials` calls `pnl_reports` then `ledger_statement`, so five or more startups reach the 8-call cap and the answer is marked truncated. |
+| Names outside the portfolio | Besides the classifier's mentions, code checks the question against every other startup name (`other_startup_names` from the portfolio endpoint) before any model or tool call. A startup named like an ordinary word can cause a wrong refusal. |
+| Data blocks | The gateway's `<data>` tag has only `source`; the startup name and `fetched_at` are the first lines inside the block. |
+| Live refresh | One sync per integration per 60 s, waited on for at most 10 s. It writes the snapshot, the integration's sync fields, an MCP grant and outbox events (agreed with the owner). |
+| Logs | Application logs hold argument names only; the stored `tool_calls` hold the values. `httpx` logs at WARNING. |
+| Deployment | Core runs gunicorn `gthread` with `WEB_THREADS` (default 8); compose sets `CORE_URL` for the AI service. |
+| Core endpoints | `GET /internal/assistant/portfolio`, `GET /internal/assistant/tools/{tool}`, `POST /api/v1/assistant/ask`, `GET /api/v1/assistant/history`. |
+| AI | `POST /v1/graphs/assistant`; `app/graphs/assistant{,_routing,_answer,_tools}.py`; tasks `assistant_classify`, `assistant_answer`. |

@@ -154,7 +154,7 @@ Rules for every test: assert the HTTP status **and** the `error.code`; after any
 | PITCH-T88 | CI wiring | `ci.yml` has the `qa-docs` job without secrets; `qa-live.yml` triggers and path filters as specified (parse YAML) |
 | PITCH-T89 | Issuer save | Valid body saves; EIN stored as `v1:` token; response masked; audit has field names only; invalid EIN/state 400 |
 | PITCH-T90 | EIN exposure | Full EIN only through owner `GET …/issuer/ein` (audited, throttled); absent from public view, context, events, notifications and captured logs; investor/other founder 404; admin sees masked only |
-| PITCH-T91 | Publish gate | Missing issuer → `issuer_missing`; complete → publish works |
+| PITCH-T91 | Publish gate | Publish works without issuer details; they can be saved after publishing |
 | PITCH-T92 | Form D due | `contract.state_changed` to `COOLING_OFF` or `PARTIALLY_FUNDED` sets `form_d_due_at` +15 d once and sends one reminder; other states and a missing `startup_id` do nothing and do not crash |
 | PITCH-T93 | Reminders | Time travel: day 10 and overdue reminders once each, none after `form_d_filed_at`; mandatory (cannot be disabled in preferences); body says CrowdRaise does not file |
 | PITCH-T94 | Record | `POST /form-d` before due 409 `form_d_not_due`; valid saves reference/date, audit has no reference text; future date 400; editable again |

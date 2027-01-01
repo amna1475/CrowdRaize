@@ -41,8 +41,8 @@ describe("routing by next_step", () => {
   it("waiting accounts land on the status page", async () => {
     mockApi({ ...signedIn(user({ status: "pending_verification", next_step: "await_verification" })), "GET /onboarding/state": { body: wizard() }, "GET /onboarding/verification": { body: { id: "c1", status: "needs_review", attempt: 1, id_document_type: "passport", reason: "", requested_documents: [], submitted_at: "2026-12-06T10:00:00Z", decided_at: null, pending_notice_sent: false } }, "GET /onboarding/eligibility": { body: elig } });
     renderApp("/onboarding");
-    expect(await screen.findByText(/you are all set/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /let's fund your startup/i })).toBeInTheDocument();
+    expect(await screen.findByText(/documents are in review/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /let's fund your startup/i })).not.toBeInTheDocument();
   });
 
   it("active users do not see onboarding", async () => {
@@ -321,9 +321,8 @@ describe("identity", () => {
     expect(new Headers(direct[0]!.init.headers).has("Authorization")).toBe(false);
     await u.click(submit);
     await waitFor(() => expect(submitted).toEqual({ id_document_type: "passport", id_front: "d-id_front", id_back: "d-id_back", selfie: "d-selfie" }));
-    expect(await screen.findByText(/you are all set/i)).toBeInTheDocument();
-    const expectedCta = role === "founder" ? /let's fund your startup/i : /go to your dashboard/i;
-    expect(screen.getByRole("button", { name: expectedCta })).toBeInTheDocument();
+    expect(await screen.findByText(/documents are in review/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /let's fund your startup|go to your dashboard/i })).not.toBeInTheDocument();
   }, 20000);
 
   it("keeps the selfie locked when the face moves sideways without turning", async () => {
@@ -384,8 +383,8 @@ describe("identity", () => {
       "GET /onboarding/verification": { body: { id: "c1", status: "submitted", attempt: 1, id_document_type: "passport", reason: "", requested_documents: [], submitted_at: "2026-12-06T10:00:00Z", decided_at: null, pending_notice_sent: false } },
     });
     renderApp("/onboarding/identity");
-    expect(await screen.findByText(/you are all set/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /let's fund your startup/i })).toBeInTheDocument();
+    expect(await screen.findByText(/documents are in review/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /let's fund your startup/i })).not.toBeInTheDocument();
   });
 });
 
@@ -393,12 +392,12 @@ describe("status page", () => {
   const caseBody = (over: Record<string, unknown>) => ({ id: "c1", status: "rejected", attempt: 2, id_document_type: "passport", reason: "", requested_documents: [], submitted_at: "2026-12-06T10:00:00Z", decided_at: "2026-12-06T12:00:00Z", pending_notice_sent: true, ...over });
   const waiting = user({ status: "pending_verification", next_step: "await_verification" });
 
-  it("opens the founder dashboard for a case submitted under the previous flow", async () => {
+  it("opens the founder dashboard once the case is approved", async () => {
     const m = mockApi({
       ...signedIn(waiting),
       "GET /onboarding/state": { body: wizard() },
       "GET /onboarding/eligibility": { body: elig },
-      "GET /onboarding/verification": { body: caseBody({ status: "needs_review" }) },
+      "GET /onboarding/verification": { body: caseBody({ status: "approved" }) },
       "POST /onboarding/verification/continue": { status: 204 },
       "GET /auth/me": { body: user({ status: "active", next_step: null }) },
     });

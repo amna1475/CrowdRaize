@@ -48,7 +48,7 @@ CrowdRaise only reminds (notification `form_d.reminder`, in-app and email); the 
 ## Publish and public page
 | Method and path | Body | Notes |
 |---|---|---|
-| `POST /startups/{id}/publish` | `{reviewed_flagged?: bool}` | 200 Startup (`published`). 409 `not_ready_to_publish` with `details.missing[]` from: `status_ready`, `artifacts_ready`, `owner_active`, `issuer_missing`, `flagged_unreviewed` (ask the founder to confirm, then resend with `reviewed_flagged: true`). 409 `illegal_transition` if already published. |
+| `POST /startups/{id}/publish` | `{reviewed_flagged?: bool}` | 200 Startup (`published`). 409 `not_ready_to_publish` with `details.missing[]` from: `status_ready`, `artifacts_ready`, `owner_active`, `flagged_unreviewed` (ask the founder to confirm, then resend with `reviewed_flagged: true`). 409 `illegal_transition` if already published. |
 | `GET /startups/{id}/public` | | Investor/public page: `{startup{...,owner{display_name}}, pitch{steps[]}, documents[], ai_analysis{score, verdict, highlights[], advisory_scope:"information_only"}, poc_url, preview, ai_generated}`. 404 for draft, hidden or removed startups (owner gets 200 with `preview: true`). No issuer, EIN or quality data is ever included. |
 
 ## Notifications to expect (in-app, via the notifications API)

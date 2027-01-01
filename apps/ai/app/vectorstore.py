@@ -5,6 +5,7 @@ import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from threading import Lock
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -13,7 +14,7 @@ import chromadb
 import structlog
 from chromadb.api import ClientAPI
 from chromadb.config import Settings as ChromaSettings
-from chromadb.errors import InvalidCollectionException
+from chromadb.errors import InvalidCollectionException, UniqueConstraintError
 
 from app.errors import ApiError
 from app.providers.embeddings import EmbeddingProvider
@@ -79,6 +80,9 @@ class VectorStore:
         self.url = url
         self._embedder = embedder
         self._client: ClientAPI | None = None
+        # One write at a time: parallel first writes to a new collection fail or even freeze Chroma 0.6 (found with
+        # five sources of a new startup indexed at once). Reads are not limited.
+        self._writes = Lock()
 
     @property
     def client(self) -> ClientAPI:
@@ -115,7 +119,18 @@ class VectorStore:
                 return found
             embedder = self._embedder()
             metadata = {"hnsw:space": "cosine", "embedding_provider": embedder.name, "dim": embedder.dim}
-            return self.client.create_collection(name, metadata=metadata, embedding_function=None, get_or_create=True)
+            try:
+                with self._writes:
+                    return self.client.create_collection(
+                        name, metadata=metadata, embedding_function=None, get_or_create=True
+                    )
+            except UniqueConstraintError:
+                # Another process created it at the same moment (`get_or_create` is not atomic in Chroma). Its
+                # collection is complete by then, so use that.
+                found = self._existing(name)
+                if found is None:
+                    raise
+                return found
 
     def upsert(
         self,
@@ -126,7 +141,7 @@ class VectorStore:
         metadatas: list[dict[str, Any]],
     ) -> None:
         collection = self.collection(name)
-        with _transport():
+        with self._writes, _transport():
             collection.upsert(ids=ids, documents=documents, embeddings=embeddings, metadatas=metadatas)
 
     def query(
@@ -154,7 +169,7 @@ class VectorStore:
         collection = self.collection(name, create=False)
         if collection is None:
             return 0
-        with _transport():
+        with self._writes, _transport():
             ids = collection.get(where=where, include=[])["ids"]
             if ids:
                 collection.delete(ids=ids)
@@ -179,7 +194,7 @@ class VectorStore:
     def drop(self, name: str) -> int:
         """Delete the whole collection, even one built by another provider (that is how a mismatch is repaired)."""
         validate_collection_name(name)
-        with _transport():
+        with self._writes, _transport():
             try:
                 size = int(self.client.get_collection(name, embedding_function=None).count())
             except InvalidCollectionException:

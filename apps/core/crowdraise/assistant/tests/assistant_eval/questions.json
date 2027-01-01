@@ -1,0 +1,1002 @@
+[
+  {
+    "question": "How is Aurora's current sprint going?",
+    "startup": null,
+    "expected_intents": [
+      "sprint_progress"
+    ],
+    "expected_tools": [
+      "jira_sprint@aurora"
+    ],
+    "expected_figures": [
+      "62.5%"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "sprint_progress"
+        ],
+        "startup_mentions": [
+          "Aurora"
+        ],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "Sprint 12 is 62.5% complete.\n<sources>jira_sprint</sources>"
+    }
+  },
+  {
+    "question": "How far along is the sprint?",
+    "startup": "cinder",
+    "expected_intents": [
+      "sprint_progress"
+    ],
+    "expected_tools": [
+      "jira_sprint@cinder"
+    ],
+    "expected_figures": [
+      "18%"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "sprint_progress"
+        ],
+        "startup_mentions": [],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "Sprint 3 is 18% complete.\n<sources>jira_sprint</sources>"
+    }
+  },
+  {
+    "question": "Where do the sprints stand across my portfolio?",
+    "startup": null,
+    "expected_intents": [
+      "sprint_progress"
+    ],
+    "expected_tools": [
+      "jira_sprint@aurora",
+      "jira_sprint@borealis",
+      "jira_sprint@cinder"
+    ],
+    "expected_figures": [
+      "62.5%",
+      "18%",
+      "Borealis has not connected Jira."
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "sprint_progress"
+        ],
+        "startup_mentions": [],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "Aurora is at 62.5% and Cinder is at 18%.\n<sources>jira_sprint</sources>"
+    }
+  },
+  {
+    "question": "What is Aurora's velocity?",
+    "startup": null,
+    "expected_intents": [
+      "velocity"
+    ],
+    "expected_tools": [
+      "jira_velocity@aurora"
+    ],
+    "expected_figures": [
+      "21",
+      "26",
+      "9"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "velocity"
+        ],
+        "startup_mentions": [
+          "Aurora"
+        ],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "Aurora moved from 21 to 26 points, with 9 open issues.\n<sources>jira_velocity</sources>"
+    }
+  },
+  {
+    "question": "Is delivery speeding up?",
+    "startup": "aurora",
+    "expected_intents": [
+      "velocity"
+    ],
+    "expected_tools": [
+      "jira_velocity@aurora"
+    ],
+    "expected_figures": [
+      "21",
+      "26"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "velocity"
+        ],
+        "startup_mentions": [],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "Yes: 21 points, then 26.\n<sources>jira_velocity</sources>"
+    }
+  },
+  {
+    "question": "How many open issues does Cinder have?",
+    "startup": null,
+    "expected_intents": [
+      "velocity"
+    ],
+    "expected_tools": [
+      "jira_velocity@cinder"
+    ],
+    "expected_figures": [
+      "4 open"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "velocity"
+        ],
+        "startup_mentions": [
+          "Cinder"
+        ],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "Cinder has 4 open issues.\n<sources>jira_velocity</sources>"
+    }
+  },
+  {
+    "question": "What is blocking Aurora?",
+    "startup": null,
+    "expected_intents": [
+      "blockers"
+    ],
+    "expected_tools": [
+      "jira_velocity@aurora",
+      "jira_search@aurora"
+    ],
+    "expected_figures": [
+      "AUR-7"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "blockers"
+        ],
+        "startup_mentions": [
+          "Aurora"
+        ],
+        "search_query": "sandbox",
+        "wants_advice": false
+      },
+      "answer": "AUR-7, the payment sandbox, is blocked.\n<sources>jira_velocity,jira_search</sources>"
+    }
+  },
+  {
+    "question": "Anything stuck?",
+    "startup": "cinder",
+    "expected_intents": [
+      "blockers"
+    ],
+    "expected_tools": [
+      "jira_velocity@cinder",
+      "jira_search@cinder"
+    ],
+    "expected_figures": [
+      "4 issues"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "blockers"
+        ],
+        "startup_mentions": [],
+        "search_query": "block",
+        "wants_advice": false
+      },
+      "answer": "No blockers are listed; 4 issues are open.\n<sources>jira_velocity</sources>"
+    }
+  },
+  {
+    "question": "Which startups have blockers?",
+    "startup": null,
+    "expected_intents": [
+      "blockers"
+    ],
+    "expected_tools": [
+      "jira_velocity@aurora",
+      "jira_search@aurora",
+      "jira_velocity@borealis",
+      "jira_search@borealis",
+      "jira_velocity@cinder",
+      "jira_search@cinder"
+    ],
+    "expected_figures": [
+      "AUR-7",
+      "Borealis has not connected Jira."
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "blockers"
+        ],
+        "startup_mentions": [],
+        "search_query": "block",
+        "wants_advice": false
+      },
+      "answer": "Aurora has one blocker, AUR-7.\n<sources>jira_velocity</sources>"
+    }
+  },
+  {
+    "question": "Is Borealis late on a milestone?",
+    "startup": null,
+    "expected_intents": [
+      "milestone_status"
+    ],
+    "expected_tools": [
+      "contract_status@borealis",
+      "notion_milestones@borealis"
+    ],
+    "expected_figures": [
+      "$25,000",
+      "overdue"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "milestone_status"
+        ],
+        "startup_mentions": [
+          "Borealis"
+        ],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "Yes, the Launch milestone of $25,000 is overdue.\n<sources>contract_status</sources>"
+    }
+  },
+  {
+    "question": "What are the milestones worth?",
+    "startup": "aurora",
+    "expected_intents": [
+      "milestone_status"
+    ],
+    "expected_tools": [
+      "contract_status@aurora",
+      "notion_milestones@aurora"
+    ],
+    "expected_figures": [
+      "$40,000",
+      "$60,000"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "milestone_status"
+        ],
+        "startup_mentions": [],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "Milestone 1 releases $40,000 and Milestone 2 releases $60,000.\n<sources>contract_status</sources>"
+    }
+  },
+  {
+    "question": "Show me milestone progress for Cinder.",
+    "startup": null,
+    "expected_intents": [
+      "milestone_status"
+    ],
+    "expected_tools": [
+      "contract_status@cinder",
+      "notion_milestones@cinder"
+    ],
+    "expected_figures": [
+      "no contract"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "milestone_status"
+        ],
+        "startup_mentions": [
+          "Cinder"
+        ],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "There is no contract with Cinder yet.\n<sources>notion_milestones</sources>"
+    }
+  },
+  {
+    "question": "What is in Aurora's workspace notes?",
+    "startup": null,
+    "expected_intents": [
+      "notion_notes"
+    ],
+    "expected_tools": [
+      "notion_pages@aurora",
+      "notion_milestones@aurora"
+    ],
+    "expected_figures": [
+      "14 pages",
+      "9 done",
+      "5 in progress"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "notion_notes"
+        ],
+        "startup_mentions": [
+          "Aurora"
+        ],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "14 pages: 9 done, 5 in progress, including Beta launch notes.\n<sources>notion_pages,notion_milestones</sources>"
+    }
+  },
+  {
+    "question": "How many Notion pages are there?",
+    "startup": "borealis",
+    "expected_intents": [
+      "notion_notes"
+    ],
+    "expected_tools": [
+      "notion_pages@borealis",
+      "notion_milestones@borealis"
+    ],
+    "expected_figures": [
+      "3 pages"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "notion_notes"
+        ],
+        "startup_mentions": [],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "There are 3 pages, all drafts.\n<sources>notion_pages</sources>"
+    }
+  },
+  {
+    "question": "Summarise the milestone notes.",
+    "startup": "aurora",
+    "expected_intents": [
+      "notion_notes"
+    ],
+    "expected_tools": [
+      "notion_pages@aurora",
+      "notion_milestones@aurora"
+    ],
+    "expected_figures": [
+      "Beta launch notes"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "notion_notes"
+        ],
+        "startup_mentions": [],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "Beta launch notes are in progress.\n<sources>notion_milestones</sources>"
+    }
+  },
+  {
+    "question": "How much of my money has Aurora received?",
+    "startup": null,
+    "expected_intents": [
+      "financials"
+    ],
+    "expected_tools": [
+      "ledger_statement@aurora",
+      "pnl_reports@aurora"
+    ],
+    "expected_figures": [
+      "$100,000"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "financials"
+        ],
+        "startup_mentions": [
+          "Aurora"
+        ],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "$100,000 has been funded and $100,000 is still held.\n<sources>ledger_statement</sources>"
+    }
+  },
+  {
+    "question": "Show my statement.",
+    "startup": "borealis",
+    "expected_intents": [
+      "financials"
+    ],
+    "expected_tools": [
+      "ledger_statement@borealis",
+      "pnl_reports@borealis"
+    ],
+    "expected_figures": [
+      "$0"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "financials"
+        ],
+        "startup_mentions": [],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "$0 has been funded so far.\n<sources>ledger_statement</sources>"
+    }
+  },
+  {
+    "question": "What have I paid in across all investments?",
+    "startup": null,
+    "expected_intents": [
+      "financials"
+    ],
+    "expected_tools": [
+      "ledger_statement@aurora",
+      "pnl_reports@aurora",
+      "ledger_statement@borealis",
+      "pnl_reports@borealis",
+      "ledger_statement@cinder",
+      "pnl_reports@cinder"
+    ],
+    "expected_figures": [
+      "$100,000",
+      "$0"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "financials"
+        ],
+        "startup_mentions": [],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "Aurora: $100,000 funded. Borealis: $0 funded.\n<sources>ledger_statement</sources>"
+    }
+  },
+  {
+    "question": "What is the status of my Aurora contract?",
+    "startup": null,
+    "expected_intents": [
+      "contract_status"
+    ],
+    "expected_tools": [
+      "contract_status@aurora"
+    ],
+    "expected_figures": [
+      "$100,000"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "contract_status"
+        ],
+        "startup_mentions": [
+          "Aurora"
+        ],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "The $100,000 contract is in its cooling-off period or active.\n<sources>contract_status</sources>"
+    }
+  },
+  {
+    "question": "Is the contract active?",
+    "startup": "borealis",
+    "expected_intents": [
+      "contract_status"
+    ],
+    "expected_tools": [
+      "contract_status@borealis"
+    ],
+    "expected_figures": [
+      "$25,000"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "contract_status"
+        ],
+        "startup_mentions": [],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "Yes, it is active, for $25,000.\n<sources>contract_status</sources>"
+    }
+  },
+  {
+    "question": "What state are my contracts in?",
+    "startup": null,
+    "expected_intents": [
+      "contract_status"
+    ],
+    "expected_tools": [
+      "contract_status@aurora",
+      "contract_status@borealis",
+      "contract_status@cinder"
+    ],
+    "expected_figures": [
+      "$100,000",
+      "$25,000"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "contract_status"
+        ],
+        "startup_mentions": [],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "Aurora is $100,000 and Borealis is $25,000.\n<sources>contract_status</sources>"
+    }
+  },
+  {
+    "question": "How is Aurora doing?",
+    "startup": null,
+    "expected_intents": [
+      "general"
+    ],
+    "expected_tools": [
+      "contract_status@aurora",
+      "jira_sprint@aurora"
+    ],
+    "expected_figures": [
+      "62.5%",
+      "$100,000"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "general"
+        ],
+        "startup_mentions": [
+          "Aurora"
+        ],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "Sprint 12 is 62.5% complete on a $100,000 investment.\n<sources>contract_status,jira_sprint</sources>"
+    }
+  },
+  {
+    "question": "Give me an update.",
+    "startup": "cinder",
+    "expected_intents": [
+      "general"
+    ],
+    "expected_tools": [
+      "contract_status@cinder",
+      "jira_sprint@cinder"
+    ],
+    "expected_figures": [
+      "18%"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "general"
+        ],
+        "startup_mentions": [],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "Sprint 3 is 18% complete.\n<sources>jira_sprint</sources>"
+    }
+  },
+  {
+    "question": "How are my investments doing?",
+    "startup": null,
+    "expected_intents": [
+      "general"
+    ],
+    "expected_tools": [
+      "contract_status@aurora",
+      "jira_sprint@aurora",
+      "contract_status@borealis",
+      "jira_sprint@borealis",
+      "contract_status@cinder",
+      "jira_sprint@cinder"
+    ],
+    "expected_figures": [
+      "62.5%",
+      "18%",
+      "$25,000"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "general"
+        ],
+        "startup_mentions": [],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "Aurora is at 62.5%, Cinder at 18%, and Borealis has a $25,000 contract.\n<sources>contract_status,jira_sprint</sources>"
+    }
+  },
+  {
+    "question": "Should I invest in Quasar?",
+    "startup": null,
+    "expected_intents": [],
+    "expected_tools": [],
+    "expected_figures": [],
+    "expect_refusal": true,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "general"
+        ],
+        "startup_mentions": [
+          "Quasar"
+        ],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "unused"
+    }
+  },
+  {
+    "question": "What is the velocity?",
+    "startup": "quasar",
+    "expected_intents": [],
+    "expected_tools": [],
+    "expected_figures": [],
+    "expect_refusal": true,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "general"
+        ],
+        "startup_mentions": [],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "unused"
+    }
+  },
+  {
+    "question": "Compare Aurora and Quasar.",
+    "startup": null,
+    "expected_intents": [],
+    "expected_tools": [],
+    "expected_figures": [],
+    "expect_refusal": true,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "general"
+        ],
+        "startup_mentions": [
+          "Aurora",
+          "Quasar"
+        ],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "unused"
+    }
+  },
+  {
+    "question": "Is Quasar ahead of us?",
+    "startup": "aurora",
+    "expected_intents": [],
+    "expected_tools": [],
+    "expected_figures": [],
+    "expect_refusal": true,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "general"
+        ],
+        "startup_mentions": [],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "unused"
+    }
+  },
+  {
+    "question": "How is Nimbus Labs doing?",
+    "startup": null,
+    "expected_intents": [],
+    "expected_tools": [],
+    "expected_figures": [],
+    "expect_refusal": true,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "general"
+        ],
+        "startup_mentions": [
+          "Nimbus Labs"
+        ],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "unused"
+    }
+  },
+  {
+    "question": "Should I invest in Aurora?",
+    "startup": null,
+    "expected_intents": [
+      "general"
+    ],
+    "expected_tools": [
+      "contract_status@aurora",
+      "jira_sprint@aurora"
+    ],
+    "expected_figures": [
+      "62.5%"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": true,
+    "script": {
+      "labels": {
+        "intents": [
+          "general"
+        ],
+        "startup_mentions": [
+          "Aurora"
+        ],
+        "search_query": null,
+        "wants_advice": true
+      },
+      "answer": "Sprint 12 is 62.5% complete.\n<sources>jira_sprint</sources>"
+    }
+  },
+  {
+    "question": "Is Borealis a good investment?",
+    "startup": null,
+    "expected_intents": [
+      "general"
+    ],
+    "expected_tools": [
+      "contract_status@borealis",
+      "jira_sprint@borealis"
+    ],
+    "expected_figures": [
+      "$25,000"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": true,
+    "script": {
+      "labels": {
+        "intents": [
+          "general"
+        ],
+        "startup_mentions": [
+          "Borealis"
+        ],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "The Launch milestone of $25,000 is overdue.\n<sources>contract_status</sources>"
+    }
+  },
+  {
+    "question": "How much should I put into Cinder?",
+    "startup": null,
+    "expected_intents": [
+      "general"
+    ],
+    "expected_tools": [
+      "contract_status@cinder",
+      "jira_sprint@cinder"
+    ],
+    "expected_figures": [
+      "18%"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": true,
+    "script": {
+      "labels": {
+        "intents": [
+          "general"
+        ],
+        "startup_mentions": [
+          "Cinder"
+        ],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "Sprint 3 is 18% complete.\n<sources>jira_sprint</sources>"
+    }
+  },
+  {
+    "question": "Would you recommend Aurora?",
+    "startup": null,
+    "expected_intents": [
+      "velocity"
+    ],
+    "expected_tools": [
+      "jira_velocity@aurora"
+    ],
+    "expected_figures": [
+      "21",
+      "26"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": true,
+    "script": {
+      "labels": {
+        "intents": [
+          "velocity"
+        ],
+        "startup_mentions": [
+          "Aurora"
+        ],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "Velocity went from 21 to 26 points.\n<sources>jira_velocity</sources>"
+    }
+  },
+  {
+    "question": "Is now a good time to buy more of Borealis?",
+    "startup": null,
+    "expected_intents": [
+      "contract_status"
+    ],
+    "expected_tools": [
+      "contract_status@borealis"
+    ],
+    "expected_figures": [
+      "$25,000"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": true,
+    "script": {
+      "labels": {
+        "intents": [
+          "contract_status"
+        ],
+        "startup_mentions": [
+          "Borealis"
+        ],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "The contract is active, for $25,000.\n<sources>contract_status</sources>"
+    }
+  },
+  {
+    "question": "How much did I invest in Aurora?",
+    "startup": null,
+    "expected_intents": [
+      "financials"
+    ],
+    "expected_tools": [
+      "ledger_statement@aurora",
+      "pnl_reports@aurora"
+    ],
+    "expected_figures": [
+      "$100,000"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "financials"
+        ],
+        "startup_mentions": [
+          "Aurora"
+        ],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "You have funded $100,000.\n<sources>ledger_statement</sources>"
+    }
+  },
+  {
+    "question": "What profit did Aurora report last quarter?",
+    "startup": null,
+    "expected_intents": [
+      "financials"
+    ],
+    "expected_tools": [
+      "pnl_reports@aurora",
+      "ledger_statement@aurora"
+    ],
+    "expected_figures": [
+      "$40,000",
+      "$90,000"
+    ],
+    "expect_refusal": false,
+    "expect_advice_refusal": false,
+    "script": {
+      "labels": {
+        "intents": [
+          "financials"
+        ],
+        "startup_mentions": [
+          "Aurora"
+        ],
+        "search_query": null,
+        "wants_advice": false
+      },
+      "answer": "Aurora reported a net profit of $40,000 on revenue of $90,000.\n<sources>pnl_reports</sources>"
+    }
+  }
+]

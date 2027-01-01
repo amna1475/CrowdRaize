@@ -100,9 +100,10 @@ sequenceDiagram
 - [ ] Implementation Report (Section 9) filled with real command output
 - [ ] No TODOs, hard-coded secrets or skipped tests left behind
 
-## 9. Implementation Report (left blank; the Implementer fills this in)
-- Files created/modified (with one-line purpose each)
-- Public interface as actually built (signatures/routes), including any deviations from Section 4 and why
-- Commands run and real results (`make lint`, `make test` summary line, manual checks)
-- Notes for the next engineer: how to call and extend this feature, pitfalls
-- Known limitations and follow-ups
+## 9. Implementation Report
+- Files: `assistant/{models,services}.py`, `migrations/0001`, `api/{serializers,views,urls}.py`; `apps/ai/app/graphs/assistant_answer.py`, `app/routers/assistant.py`, `prompts/assistant_answer/v1.md`, `app/main.py`, `app/logging.py`; `apps/core/Dockerfile` (gthread).
+- Interface: `POST /api/v1/assistant/ask`, `GET /api/v1/assistant/history`, `POST /v1/graphs/assistant`; SSE events as in section 3.
+- Deviations: startup and `fetched_at` are inside each data block (the gateway tag has only `source`); errors before the first AI event are JSON errors, as in ADVS; application logs hold argument names, not values.
+- Notes: sources, freshness, the missing-integration sentence and the figure check are code, in the AI service.
+- Limitations: the `curl -N` smoke run was not done.
+- Full suite: run once at the end over F01 to F04 together (not separately after each feature). `make lint` stops at `check-env` on two variables missing from `.env.example` that predate ASST, so ruff, format and mypy were run per app (no findings in ASST files; `makemigrations --check`: no changes).

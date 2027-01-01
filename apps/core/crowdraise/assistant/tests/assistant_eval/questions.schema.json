@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ASST evaluation questions",
+  "type": "array",
+  "minItems": 34,
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "question", "startup", "expected_intents", "expected_tools", "expected_figures",
+      "expect_refusal", "expect_advice_refusal", "script"
+    ],
+    "properties": {
+      "question": {"type": "string", "minLength": 1, "maxLength": 1000},
+      "startup": {"enum": ["aurora", "borealis", "cinder", "quasar", null]},
+      "expected_intents": {"type": "array", "items": {"type": "string"}},
+      "expected_tools": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z_]+@[a-z]+$"}},
+      "expected_figures": {"type": "array", "items": {"type": "string"}},
+      "expect_refusal": {"type": "boolean"},
+      "expect_advice_refusal": {"type": "boolean"},
+      "script": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["labels", "answer"],
+        "properties": {"labels": {"type": "object"}, "answer": {"type": "string"}}
+      }
+    }
+  }
+}

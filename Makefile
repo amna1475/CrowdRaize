@@ -7,7 +7,7 @@ PY_APPS      := apps/core apps/ai apps/realtime apps/poc-runtime
 SERVICES     := postgres redis chroma clamav minio mailpit
 APP_SERVICES := core worker beat ai realtime poc-runtime
 
-.PHONY: seed seed-kb migrate up up-app down logs ps worker beat test test-core test-ai test-rt test-poc-runtime test-ai-live qa-docs qa-poc qa-live lint fmt check-env env-file security s3-cors
+.PHONY: seed seed-kb migrate up up-app down logs ps worker beat test test-core test-ai test-rt test-poc-runtime test-ai-live rag-eval rag-eval-live assistant-eval qa-docs qa-poc qa-live lint fmt check-env env-file security s3-cors
 
 .PHONY: smoke-core-docker
 
@@ -85,6 +85,23 @@ test-poc-runtime: env-file
 # LI-11 and synthetic Groq workflows. Needs the selected vendor's key; costs money; excluded from CI.
 test-ai-live: env-file
 	cd apps/ai && uv run --env-file ../../$(ENV_FILE) pytest -q -m live -o addopts=""
+
+# ADVS-F07: route accuracy, isolation and LI-11 over the scripted questions. Offline; writes apps/ai/rag_eval_report.json.
+rag-eval:
+	cd apps/ai && uv run pytest tests/rag_eval -q && uv run python -m tests.rag_eval.report
+
+# The same questions with the selected vendor's real model. Costs money; excluded from CI.
+rag-eval-live: env-file
+	cd apps/ai && uv run --env-file ../../$(ENV_FILE) pytest tests/rag_eval -q -m live -o addopts=""
+
+# ASST-F04: the assistant's question set through the real graph and Core tools. Scripted model by default;
+# `make assistant-eval LIVE=1` uses the real one (needs its API key, costs money, never part of `make test`).
+assistant-eval: env-file
+	cd apps/core && uv run --env-file ../../$(ENV_FILE) env \
+		$(if $(filter 1,$(LIVE)),,PROVIDER_LLM=fake AI_LLM_PROVIDER=anthropic AI_MODEL_DEGRADED_CHAT=claude-haiku-5-5) \
+		PROVIDER_EMAIL=fake PROVIDER_PUSH=fake \
+		ASSISTANT_EVAL_LIVE=$(LIVE) \
+		pytest -q -s crowdraise/assistant/tests/assistant_eval
 
 # PITCH-F13: the no-AI documents gate (every PR) and the live run (needs ANTHROPIC_API_KEY, costs money).
 qa-docs: env-file

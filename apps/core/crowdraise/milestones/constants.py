@@ -147,3 +147,8 @@ CHANGE_SOURCE_FOUNDER = "founder_edit"
 CHANGE_SOURCES = (CHANGE_SOURCE_PROVIDER, CHANGE_SOURCE_FOUNDER)
 FOUNDER_EDIT_WINDOW_MINUTES = 60
 HOLD_SETTING = "payout_change_hold_hours"
+
+# DIST-A18: `Payout.source`, and the reason a suspended non-founder's payout waits.
+SOURCE_RELEASE, SOURCE_DISTRIBUTION, SOURCE_SELLER_EARNING = "release", "distribution", "seller_earning"
+PAYOUT_SOURCES = (SOURCE_RELEASE, SOURCE_DISTRIBUTION, SOURCE_SELLER_EARNING)
+WAIT_ACCOUNT_SUSPENDED = "account_suspended"

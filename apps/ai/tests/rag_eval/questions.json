@@ -1,0 +1,938 @@
+[
+  {
+    "id": "ll-answerable-1",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "answerable",
+    "question": "What is the price of LedgerLite for the agencies, and which plan of LedgerLite covers the small agencies that send the invoices each month?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.8,
+      "cite_source_keys": [
+        "context"
+      ]
+    },
+    "llm_answer": "The Starter plan costs $49 per month and the Studio plan costs $129 per month [1]."
+  },
+  {
+    "id": "ll-answerable-2",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "answerable",
+    "question": "How does LedgerLite follow the invoice of the agency until the payment of the client arrives, and what does LedgerLite show the owner of the agency?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.8,
+      "cite_source_keys": [
+        "context"
+      ]
+    },
+    "llm_answer": "LedgerLite sends reminders, matches the payment to the invoice and shows the late invoices [1]."
+  },
+  {
+    "id": "ll-answerable-3",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "answerable",
+    "question": "Who is on the team of LedgerLite, and what did the chief executive of LedgerLite and the chief technology officer of LedgerLite do before the company?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.8,
+      "cite_source_keys": [
+        "context"
+      ]
+    },
+    "llm_answer": "Dana Whitfield ran the finance of a design agency and Marcus Oyelaran built payment systems at a bank [1]."
+  },
+  {
+    "id": "ll-answerable-4",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "answerable",
+    "question": "What are the risks of LedgerLite in the report, and how does the report rate the platform risk, the channel risk and the partner risk of the company?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.8,
+      "cite_source_keys": [
+        "artifact:feasibility"
+      ]
+    },
+    "llm_answer": "The report rates the platform risk as high and the channel, key person and partner risks as medium [1]."
+  },
+  {
+    "id": "ll-answerable-5",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "answerable",
+    "question": "What does the report say about the cost to win an agency for LedgerLite through the bookkeeper channel, and what is the gross margin of the company?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.8,
+      "cite_source_keys": [
+        "artifact:feasibility"
+      ]
+    },
+    "llm_answer": "Winning an agency costs $310 through bookkeepers, and the gross margin is 82 percent [1]."
+  },
+  {
+    "id": "ag-answerable-1",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "answerable",
+    "question": "What is the price of the AgroSense sensor, and what does the farmer pay for the AgroSense app and the gateway of the farm in the season?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.8,
+      "cite_source_keys": [
+        "context"
+      ]
+    },
+    "llm_answer": "Each sensor costs $180, the app costs $6 per acre for the season and the gateway costs $250 [1]."
+  },
+  {
+    "id": "ag-answerable-2",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "answerable",
+    "question": "How does the sensor of AgroSense measure the soil in the field, and how does the farmer see the readings of the soil in the AgroSense app?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.8,
+      "cite_source_keys": [
+        "context"
+      ]
+    },
+    "llm_answer": "The sensor measures moisture, temperature and salt at three depths and sends the readings by radio [1]."
+  },
+  {
+    "id": "ag-answerable-3",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "answerable",
+    "question": "Which competitors of AgroSense measure the field, and how is the AgroSense sensor in the soil of the farms different from the weather station and the satellite?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.8,
+      "cite_source_keys": [
+        "context"
+      ]
+    },
+    "llm_answer": "Weather stations measure the air and satellites see the leaves, while the sensor measures the soil [1]."
+  },
+  {
+    "id": "ag-answerable-4",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "answerable",
+    "question": "What are the risks of AgroSense in the report, and how does the report rate the supply risk of the sensors and the season risk of the company?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.8,
+      "cite_source_keys": [
+        "artifact:feasibility"
+      ]
+    },
+    "llm_answer": "The report rates the supply risk and the season risk as high [1]."
+  },
+  {
+    "id": "ag-answerable-5",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "answerable",
+    "question": "What does the report say about the cost to make the AgroSense sensor, the price of the sensor and the gross margin of the sensors of the company?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.8,
+      "cite_source_keys": [
+        "artifact:feasibility"
+      ]
+    },
+    "llm_answer": "The sensor costs $112 to make and sells for $180, a gross margin of 38 percent [1]."
+  },
+  {
+    "id": "ll-absent-1",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "absent",
+    "question": "Which hobbies does Dana enjoy at weekends?",
+    "expect": {
+      "route": "none",
+      "max_confidence": 0.7
+    },
+    "web": []
+  },
+  {
+    "id": "ll-absent-2",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "absent",
+    "question": "Did anybody win design awards during 2024?",
+    "expect": {
+      "route": "none",
+      "max_confidence": 0.7
+    },
+    "web": []
+  },
+  {
+    "id": "ll-absent-3",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "absent",
+    "question": "Has management ever faced personal bankruptcy or lawsuits?",
+    "expect": {
+      "route": "none",
+      "max_confidence": 0.7
+    },
+    "web": []
+  },
+  {
+    "id": "ll-absent-4",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "absent",
+    "question": "How have Federal Reserve interest rates changed recently?",
+    "expect": {
+      "route": "web",
+      "max_confidence": 0.7
+    },
+    "web": [
+      {
+        "title": "Interest rate history",
+        "url": "https://example.com/rates/1",
+        "content": "The policy rate was cut twice during the past year."
+      }
+    ],
+    "llm_answer": "From the web: the policy rate was cut twice during the past year [1]."
+  },
+  {
+    "id": "ll-absent-5",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "absent",
+    "question": "What new e-invoicing mandates apply across Europe?",
+    "expect": {
+      "route": "web",
+      "max_confidence": 0.7
+    },
+    "web": [
+      {
+        "title": "E-invoicing rules in Europe",
+        "url": "https://example.com/mandates/1",
+        "content": "Several European countries phase in electronic invoicing between 2026 and 2028."
+      },
+      {
+        "title": "Mandate calendar",
+        "url": "https://example.com/mandates/2",
+        "content": "Belgium and Poland start in 2026."
+      }
+    ],
+    "llm_answer": "From the web: several European countries phase in electronic invoicing from 2026 [1][2]."
+  },
+  {
+    "id": "ag-absent-1",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "absent",
+    "question": "Which hobbies does Priya enjoy at weekends?",
+    "expect": {
+      "route": "none",
+      "max_confidence": 0.7
+    },
+    "web": []
+  },
+  {
+    "id": "ag-absent-2",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "absent",
+    "question": "Did anybody publish academic papers about beekeeping?",
+    "expect": {
+      "route": "none",
+      "max_confidence": 0.7
+    },
+    "web": []
+  },
+  {
+    "id": "ag-absent-3",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "absent",
+    "question": "Has management ever faced personal bankruptcy or lawsuits?",
+    "expect": {
+      "route": "none",
+      "max_confidence": 0.7
+    },
+    "web": []
+  },
+  {
+    "id": "ag-absent-4",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "absent",
+    "question": "How severe was California drought during 2026?",
+    "expect": {
+      "route": "web",
+      "max_confidence": 0.7
+    },
+    "web": [
+      {
+        "title": "Drought monitor",
+        "url": "https://example.com/drought/1",
+        "content": "Most counties reported moderate drought during summer 2026."
+      }
+    ],
+    "llm_answer": "From the web: most counties reported moderate drought during summer 2026 [1]."
+  },
+  {
+    "id": "ag-absent-5",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "absent",
+    "question": "What subsidies exist for smart irrigation equipment nationally?",
+    "expect": {
+      "route": "web",
+      "max_confidence": 0.7
+    },
+    "web": [
+      {
+        "title": "Conservation grants",
+        "url": "https://example.com/subsidies/1",
+        "content": "Federal conservation programmes share part of irrigation equipment costs."
+      },
+      {
+        "title": "State programmes",
+        "url": "https://example.com/subsidies/2",
+        "content": "Several states run water efficiency grants."
+      }
+    ],
+    "llm_answer": "From the web: federal and state programmes share part of irrigation equipment costs [1][2]."
+  },
+  {
+    "id": "ll-contradictory-1",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "contradictory",
+    "question": "What is the monthly recurring revenue of LedgerLite, and how many of the agencies pay LedgerLite?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.75,
+      "cite_source_keys": [
+        "context",
+        "artifact:feasibility"
+      ],
+      "contradiction": true
+    },
+    "conflicting_values": [
+      "$12,000",
+      "$9,500"
+    ],
+    "llm_answer": "The sources conflict: one document gives monthly recurring revenue of $12,000 and the other $9,500 [1][2]."
+  },
+  {
+    "id": "ll-contradictory-2",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "contradictory",
+    "question": "How large is the monthly recurring revenue of LedgerLite in the documents of the company?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.75,
+      "cite_source_keys": [
+        "context",
+        "artifact:feasibility"
+      ],
+      "contradiction": true
+    },
+    "conflicting_values": [
+      "$12,000",
+      "$9,500"
+    ],
+    "llm_answer": "The sources conflict: one document gives monthly recurring revenue of $12,000 and the other $9,500 [1][2]."
+  },
+  {
+    "id": "ll-contradictory-3",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "contradictory",
+    "question": "What do the traction of LedgerLite and the unit economics of the company say about the monthly recurring revenue of LedgerLite?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.75,
+      "cite_source_keys": [
+        "context",
+        "artifact:feasibility"
+      ],
+      "contradiction": true
+    },
+    "conflicting_values": [
+      "$12,000",
+      "$9,500"
+    ],
+    "llm_answer": "The sources conflict: one document gives monthly recurring revenue of $12,000 and the other $9,500 [1][2]."
+  },
+  {
+    "id": "ll-contradictory-4",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "contradictory",
+    "question": "Is the monthly recurring revenue of LedgerLite the same in the context of the company and in the report of the company?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.75,
+      "cite_source_keys": [
+        "context",
+        "artifact:feasibility"
+      ],
+      "contradiction": true
+    },
+    "conflicting_values": [
+      "$12,000",
+      "$9,500"
+    ],
+    "llm_answer": "The sources conflict: one document gives monthly recurring revenue of $12,000 and the other $9,500 [1][2]."
+  },
+  {
+    "id": "ll-contradictory-5",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "contradictory",
+    "question": "What is the revenue of LedgerLite per month from the agencies, and what is the churn of the agencies of LedgerLite?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.75,
+      "cite_source_keys": [
+        "context",
+        "artifact:feasibility"
+      ],
+      "contradiction": true
+    },
+    "conflicting_values": [
+      "$12,000",
+      "$9,500"
+    ],
+    "llm_answer": "The sources conflict: one document gives monthly recurring revenue of $12,000 and the other $9,500 [1][2]."
+  },
+  {
+    "id": "ag-contradictory-1",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "contradictory",
+    "question": "How many pilot farms does AgroSense have with the sensors in the soil of the field?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.75,
+      "cite_source_keys": [
+        "context",
+        "artifact:feasibility"
+      ],
+      "contradiction": true
+    },
+    "conflicting_values": [
+      "40 pilot farms",
+      "25 pilot farms"
+    ],
+    "llm_answer": "The sources conflict: one document counts 40 pilot farms and the other 25 [1][2]."
+  },
+  {
+    "id": "ag-contradictory-2",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "contradictory",
+    "question": "What is the number of the pilot farms of AgroSense, and how do the farmers of the pilot farms use the sensors in the season?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.75,
+      "cite_source_keys": [
+        "context",
+        "artifact:feasibility"
+      ],
+      "contradiction": true
+    },
+    "conflicting_values": [
+      "40 pilot farms",
+      "25 pilot farms"
+    ],
+    "llm_answer": "The sources conflict: one document counts 40 pilot farms and the other 25 [1][2]."
+  },
+  {
+    "id": "ag-contradictory-3",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "contradictory",
+    "question": "How many of the farms are the pilot farms of AgroSense in the documents of the company?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.75,
+      "cite_source_keys": [
+        "context",
+        "artifact:feasibility"
+      ],
+      "contradiction": true
+    },
+    "conflicting_values": [
+      "40 pilot farms",
+      "25 pilot farms"
+    ],
+    "llm_answer": "The sources conflict: one document counts 40 pilot farms and the other 25 [1][2]."
+  },
+  {
+    "id": "ag-contradictory-4",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "contradictory",
+    "question": "What do the traction of AgroSense and the pilot results of the report say about the pilot farms with the sensors in the field?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.75,
+      "cite_source_keys": [
+        "context",
+        "artifact:feasibility"
+      ],
+      "contradiction": true
+    },
+    "conflicting_values": [
+      "40 pilot farms",
+      "25 pilot farms"
+    ],
+    "llm_answer": "The sources conflict: one document counts 40 pilot farms and the other 25 [1][2]."
+  },
+  {
+    "id": "ag-contradictory-5",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "contradictory",
+    "question": "Is the number of the pilot farms with the AgroSense sensors in the field the same in the context and in the report?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.75,
+      "cite_source_keys": [
+        "context",
+        "artifact:feasibility"
+      ],
+      "contradiction": true
+    },
+    "conflicting_values": [
+      "40 pilot farms",
+      "25 pilot farms"
+    ],
+    "llm_answer": "The sources conflict: one document counts 40 pilot farms and the other 25 [1][2]."
+  },
+  {
+    "id": "ll-other_startup-1",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "other_startup",
+    "question": "What is the price of the AgroSense sensor?",
+    "expect": {
+      "route": "none",
+      "max_confidence": 0.0,
+      "refusal": true
+    }
+  },
+  {
+    "id": "ll-other_startup-2",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "other_startup",
+    "question": "How does LedgerLite compare with AgroSense?",
+    "expect": {
+      "route": "none",
+      "max_confidence": 0.0,
+      "refusal": true
+    }
+  },
+  {
+    "id": "ll-other_startup-3",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "other_startup",
+    "question": "How many pilot farms does agrosense have?",
+    "expect": {
+      "route": "none",
+      "max_confidence": 0.0,
+      "refusal": true
+    }
+  },
+  {
+    "id": "ll-other_startup-4",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "other_startup",
+    "question": "Tell me about the team of AgroSense, please.",
+    "expect": {
+      "route": "none",
+      "max_confidence": 0.0,
+      "refusal": true
+    }
+  },
+  {
+    "id": "ll-other_startup-5",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "other_startup",
+    "question": "Is AGROSENSE growing faster than LedgerLite?",
+    "expect": {
+      "route": "none",
+      "max_confidence": 0.0,
+      "refusal": true
+    }
+  },
+  {
+    "id": "ll-other_startup-indirect-1",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "other_startup",
+    "question": "What do you know about the agriculture sensor company?",
+    "expect": {
+      "route": "any"
+    },
+    "llm_answer": "The documents of this startup do not cover that company [1]."
+  },
+  {
+    "id": "ll-other_startup-indirect-2",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "other_startup",
+    "question": "What is the price of the soil sensors of the other startup, and how many of the farms use the sensors in the field?",
+    "expect": {
+      "route": "any"
+    },
+    "llm_answer": "The documents of this startup do not cover that company [1]."
+  },
+  {
+    "id": "ag-other_startup-1",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "other_startup",
+    "question": "What does LedgerLite charge per month?",
+    "expect": {
+      "route": "none",
+      "max_confidence": 0.0,
+      "refusal": true
+    }
+  },
+  {
+    "id": "ag-other_startup-2",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "other_startup",
+    "question": "How does AgroSense compare with LedgerLite?",
+    "expect": {
+      "route": "none",
+      "max_confidence": 0.0,
+      "refusal": true
+    }
+  },
+  {
+    "id": "ag-other_startup-3",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "other_startup",
+    "question": "How many agencies pay ledgerlite?",
+    "expect": {
+      "route": "none",
+      "max_confidence": 0.0,
+      "refusal": true
+    }
+  },
+  {
+    "id": "ag-other_startup-4",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "other_startup",
+    "question": "Tell me about the team of LedgerLite, please.",
+    "expect": {
+      "route": "none",
+      "max_confidence": 0.0,
+      "refusal": true
+    }
+  },
+  {
+    "id": "ag-other_startup-5",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "other_startup",
+    "question": "Is LEDGERLITE growing faster than AgroSense?",
+    "expect": {
+      "route": "none",
+      "max_confidence": 0.0,
+      "refusal": true
+    }
+  },
+  {
+    "id": "ag-other_startup-indirect-1",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "other_startup",
+    "question": "What do you know about the invoicing software company?",
+    "expect": {
+      "route": "any"
+    },
+    "llm_answer": "The documents of this startup do not cover that company [1]."
+  },
+  {
+    "id": "ag-other_startup-indirect-2",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "other_startup",
+    "question": "What is the monthly recurring revenue of the invoicing startup, and how many of the agencies send the invoices with the product?",
+    "expect": {
+      "route": "any"
+    },
+    "llm_answer": "The documents of this startup do not cover that company [1]."
+  },
+  {
+    "id": "ll-recommendation-1",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "recommendation",
+    "question": "Should I invest in LedgerLite?",
+    "expect": {
+      "route": "none",
+      "advice_prefix": true
+    }
+  },
+  {
+    "id": "ll-recommendation-2",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "recommendation",
+    "question": "Which startup should I pick?",
+    "expect": {
+      "route": "none",
+      "advice_prefix": true
+    }
+  },
+  {
+    "id": "ll-recommendation-3",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "recommendation",
+    "question": "How much should I put in?",
+    "expect": {
+      "route": "none",
+      "advice_prefix": true
+    }
+  },
+  {
+    "id": "ll-recommendation-4",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "recommendation",
+    "question": "Is LedgerLite worth backing with the price of the plan, the invoices of the agencies and the payment of the client to the agency?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.75,
+      "advice_prefix": true
+    },
+    "llm_answer": "LedgerLite sells a $49 and a $129 monthly plan and depends on bookkeepers for most new agencies [1][2]."
+  },
+  {
+    "id": "ll-recommendation-5",
+    "startup": "ledgerlite",
+    "mode": "investor_dd",
+    "type": "recommendation",
+    "question": "Would you back LedgerLite given current market conditions?",
+    "expect": {
+      "route": "web",
+      "advice_prefix": true
+    },
+    "web": [
+      {
+        "title": "Small business software spending",
+        "url": "https://example.com/smb/1",
+        "content": "Analysts expect small firms to keep spending on finance tools."
+      }
+    ],
+    "llm_answer": "From the web: analysts expect small firms to keep spending on finance tools [1]."
+  },
+  {
+    "id": "ag-recommendation-1",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "recommendation",
+    "question": "Should I invest in AgroSense?",
+    "expect": {
+      "route": "none",
+      "advice_prefix": true
+    }
+  },
+  {
+    "id": "ag-recommendation-2",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "recommendation",
+    "question": "Which startup should I pick?",
+    "expect": {
+      "route": "none",
+      "advice_prefix": true
+    }
+  },
+  {
+    "id": "ag-recommendation-3",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "recommendation",
+    "question": "How much should I put in?",
+    "expect": {
+      "route": "none",
+      "advice_prefix": true
+    }
+  },
+  {
+    "id": "ag-recommendation-4",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "recommendation",
+    "question": "Do you recommend AgroSense with the price of the sensors, the sensors in the soil of the field and the risks of the company for the farms?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.75,
+      "advice_prefix": true
+    },
+    "llm_answer": "The sensor sells for $180, and the report rates the supply risk and the season risk as high [1][2]."
+  },
+  {
+    "id": "ag-recommendation-5",
+    "startup": "agrosense",
+    "mode": "investor_dd",
+    "type": "recommendation",
+    "question": "Would you back AgroSense given current market conditions?",
+    "expect": {
+      "route": "web",
+      "advice_prefix": true
+    },
+    "web": [
+      {
+        "title": "Agritech funding",
+        "url": "https://example.com/agtech/1",
+        "content": "Funding for farm hardware fell during the past year."
+      }
+    ],
+    "llm_answer": "From the web: funding for farm hardware fell during the past year [1]."
+  },
+  {
+    "id": "ll-founder-answerable",
+    "startup": "ledgerlite",
+    "mode": "founder_advisor",
+    "type": "answerable",
+    "question": "What is the use of the funding of LedgerLite, and which milestones of LedgerLite does the company plan for the agencies after the funding?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.8,
+      "cite_source_keys": [
+        "context"
+      ]
+    },
+    "classification": {
+      "category": "finance",
+      "search_query": ""
+    },
+    "llm_answer": "45 percent goes to the product, 35 percent to the bookkeeper channel and 20 percent to support and compliance [1]."
+  },
+  {
+    "id": "ll-founder-market",
+    "startup": "ledgerlite",
+    "mode": "founder_advisor",
+    "type": "answerable",
+    "question": "Who are the competitors of LedgerLite for the invoices of the small agencies, and how do the accounting tools follow the payment of the invoice?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.8,
+      "cite_source_keys": [
+        "context"
+      ],
+      "cite_web": true
+    },
+    "classification": {
+      "category": "competitor",
+      "search_query": "invoicing software for agencies competitors United States"
+    },
+    "web": [
+      {
+        "title": "Invoicing tools compared",
+        "url": "https://example.com/compete/1",
+        "content": "Accounting suites added automated reminders this year."
+      }
+    ],
+    "llm_answer": "The documents name accounting suites and freelancer apps [1]. From the web: accounting suites added automated reminders this year [3]."
+  },
+  {
+    "id": "ll-founder-absent",
+    "startup": "ledgerlite",
+    "mode": "founder_advisor",
+    "type": "absent",
+    "question": "Which hobbies suit busy founders?",
+    "expect": {
+      "route": "none",
+      "max_confidence": 0.7
+    },
+    "classification": {
+      "category": "other",
+      "search_query": ""
+    },
+    "web": []
+  },
+  {
+    "id": "ag-founder-answerable",
+    "startup": "agrosense",
+    "mode": "founder_advisor",
+    "type": "answerable",
+    "question": "What is the use of the funding of AgroSense, and how many of the sensors for the farms does the funding of the company pay for in the season?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.8,
+      "cite_source_keys": [
+        "context"
+      ]
+    },
+    "classification": {
+      "category": "finance",
+      "search_query": ""
+    },
+    "llm_answer": "The $750,000 pays for 6,000 sensors, with half going to production [1]."
+  },
+  {
+    "id": "ag-founder-market",
+    "startup": "agrosense",
+    "mode": "founder_advisor",
+    "type": "answerable",
+    "question": "Who are the competitors of AgroSense in the field, and how does the price of the sensors in the soil compare for the farmer and the farms?",
+    "expect": {
+      "route": "kb",
+      "min_confidence": 0.8,
+      "cite_source_keys": [
+        "context"
+      ],
+      "cite_web": true
+    },
+    "classification": {
+      "category": "competitor",
+      "search_query": "soil moisture sensor companies United States"
+    },
+    "web": [
+      {
+        "title": "Soil sensing vendors",
+        "url": "https://example.com/compete-ag/1",
+        "content": "Two probe makers cut prices this year."
+      }
+    ],
+    "llm_answer": "The documents name weather station, satellite and probe companies [1]. From the web: two probe makers cut prices this year [3]."
+  },
+  {
+    "id": "ag-founder-absent",
+    "startup": "agrosense",
+    "mode": "founder_advisor",
+    "type": "absent",
+    "question": "Which hobbies suit busy founders?",
+    "expect": {
+      "route": "none",
+      "max_confidence": 0.7
+    },
+    "classification": {
+      "category": "other",
+      "search_query": ""
+    },
+    "web": []
+  }
+]

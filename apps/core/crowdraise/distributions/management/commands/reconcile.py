@@ -1,25 +1,24 @@
-"""`manage.py reconcile [--date YYYY-MM-DD]`: compare the ledger with the payment provider; exit 1 on mismatches."""
+"""`manage.py reconcile [--date YYYY-MM-DD]`: exit code 1 when the run finds mismatches (DIST-F07)."""
 
 from datetime import date
 from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 
-from crowdraise.distributions import reconcile
-
 
 class Command(BaseCommand):
-    help = "Compare the ledger with the payment provider's balances."
+    help = "Compare the ledger with the payment provider's balances. Changes nothing."
 
     def add_arguments(self, parser: CommandParser) -> None:
-        parser.add_argument("--date", type=date.fromisoformat, default=None, help="Date stored on the run.")
+        parser.add_argument("--date", type=date.fromisoformat, help="Date to record the run under (default: today).")
 
     def handle(self, *args: Any, **options: Any) -> None:
-        run = reconcile.run(options["date"], "command")
-        counts = f"checked={run.checked} skipped={run.skipped}"
-        for row in run.mismatches:
-            detail = row.get("error") or f"ledger={row['ledger_minor']} provider={row['provider_minor']}"
-            self.stdout.write(f"{row['account']}: {detail}")
-        if run.mismatches:
-            raise CommandError(f"{len(run.mismatches)} mismatches ({counts})")
-        self.stdout.write(f"ok: {counts}")
+        from crowdraise.distributions import reconcile
+
+        row = reconcile.run(options["date"], "command")
+        summary = f"reconcile {row.run_date}: {row.status}, {row.checked} checked, {row.skipped} skipped"
+        if row.mismatches:
+            for item in row.mismatches:
+                self.stderr.write(str(item))
+            raise CommandError(summary, returncode=1)
+        self.stdout.write(summary)

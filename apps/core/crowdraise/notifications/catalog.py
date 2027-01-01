@@ -123,12 +123,11 @@ _add("milestone.schedule_invalid", "Milestone schedule needs review", "in_app,em
 _add("milestone.escalated", "Milestone needs an Admin decision", "in_app,email")  # MILE-F03
 _add("payout.failed", "Payout failed", "in_app,email", True)  # MILE-F05 (MILE-A14)
 _add("pnl.due_reminder|pnl.submitted", "P&L report due|P&L report submitted", "in_app,email")
-_add("pnl.rejected", "P&L report not accepted", "in_app,email")  # DIST-F01
 _add("distribution.computed", "Distribution ready to review", "in_app,email")  # DIST-F03
-_add("distribution.funding_reminder", "Distribution not paid yet", "in_app,email")  # DIST-F05
-_add("distribution.completed", "Distribution completed", _ALL, True)
+_add("distribution.funding_reminder", "Distribution payment reminder", "in_app,email")  # DIST-F05
+_add("reconciliation.mismatch", "Reconciliation mismatch", "in_app,email", True)  # DIST-F07
 _add("payout_account.needed", "Set up your payout account", "in_app,email")  # DIST-F06
-_add("reconciliation.mismatch", "Payment balances need a check", "in_app,email", True)  # DIST-F07
+_add("distribution.completed", "Distribution completed", _ALL, True)
 _add("transfer.failed", "Transfer failed", _ALL, True)
 _add(
     "dispute.raised|dispute.resolved|dispute.response_requested|dispute.apply_failed",

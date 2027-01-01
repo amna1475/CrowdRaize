@@ -10,6 +10,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import connection, transaction
+from django.db.backends.base.base import BaseDatabaseWrapper
 from django.utils import timezone
 
 from crowdraise.audit.models import AuditLog
@@ -93,7 +94,11 @@ def record(
     after: dict[str, Any] | None = None,
     reason: str | None = None,
 ) -> AuditLog:
-    """Append one entry. Call it inside the transaction of the change it describes; it joins that transaction.
+    """Record one entry. Call it inside the transaction of the change it describes; it joins that transaction.
+
+    The entry is checked now and appended just before COMMIT, so the lock that serializes appends is the last lock the
+    transaction takes and cannot be part of a deadlock. Until then the returned row has no `seq`, `ts` or `hash`, and
+    the entry cannot be queried. Rolling back, also to a savepoint, drops the entry.
 
     `actor` is a `User`, `None` (system) or `"service:<name>"` (the name is kept in `data["service"]`).
     Raises `ValueError` for personal data (see `crowdraise.audit.pii`) or over-long fields.
@@ -112,26 +117,49 @@ def record(
     payload = _plain({**payload, **extra})
     assert_no_pii(payload)
 
-    with transaction.atomic():
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT pg_advisory_xact_lock(%s)", [AUDIT_LOCK_ID])
-        last = AuditLog.objects.order_by("-seq").values("seq", "hash").first()
-        seq = last["seq"] + 1 if last else 1
-        prev_hash = last["hash"] if last else GENESIS_HASH
-        row = AuditLog(
-            seq=seq,
-            ts=timezone.now(),
-            actor_id=actor_id,
-            actor_role=role,
-            action=action,
-            target_type=target_type,
-            target_id=target,
-            data=payload,
-            prev_hash=prev_hash,
-        )
-        row.hash = compute_hash(prev_hash, _entry(row))
-        row.save(force_insert=True)
+    row = AuditLog(
+        actor_id=actor_id, actor_role=role, action=action, target_type=target_type, target_id=target, data=payload
+    )
+    with transaction.atomic(savepoint=False):
+        if getattr(connection, "appends_audit_at_commit", False):
+            transaction.on_commit(PendingEntry(row))
+        else:  # another database backend: append at once rather than lose the entry
+            _append([row])
     return row
+
+
+@dataclass(frozen=True)
+class PendingEntry:
+    """A recorded entry, kept among the on-commit callbacks because Django drops those when their savepoint is rolled
+    back. The database backend appends it before COMMIT; as a callback, after COMMIT, it does nothing."""
+
+    row: AuditLog
+
+    def __call__(self) -> None:
+        return None
+
+
+def append_pending(wrapper: BaseDatabaseWrapper) -> None:
+    """Append the entries recorded in the transaction that `wrapper` is about to commit."""
+    rows = [entry[1].row for entry in wrapper.run_on_commit if isinstance(entry[1], PendingEntry)]
+    if not rows:
+        return
+    with wrapper.cursor() as cursor:
+        # COMMIT would check deferred foreign keys while holding the audit lock, and each check locks a row.
+        cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+    _append(rows)
+
+
+def _append(rows: list[AuditLog]) -> None:
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [AUDIT_LOCK_ID])
+    last = AuditLog.objects.order_by("-seq").values("seq", "hash").first()
+    seq, prev_hash = (last["seq"], last["hash"]) if last else (0, GENESIS_HASH)
+    for row in rows:
+        seq += 1
+        row.seq, row.ts, row.prev_hash = seq, timezone.now(), prev_hash
+        row.hash = prev_hash = compute_hash(prev_hash, _entry(row))
+        row.save(force_insert=True)
 
 
 @dataclass(frozen=True)

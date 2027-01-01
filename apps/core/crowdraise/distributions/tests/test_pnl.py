@@ -1,215 +1,223 @@
 # mypy: ignore-errors
-"""DIST-T01 … DIST-T10: P&L reports and reminders (F01)."""
+"""DIST-F01: P&L report submission, listing, admin review and reminders (DIST-T01 … T10)."""
 
-import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime
+from typing import Any
 
 import pytest
+from django.utils import timezone
 
 from crowdraise.audit.models import AuditLog
 from crowdraise.contracts.models import Contract
-from crowdraise.distributions import periods, reminders
-from crowdraise.distributions.models import Distribution, PnLReport
-from crowdraise.distributions.tests.support import (
-    AFTER_Q1,
+from crowdraise.distributions import reminders
+from crowdraise.distributions.models import PnLReport
+from crowdraise.events.models import OutboxEvent
+from crowdraise.files import services as files
+from crowdraise.notifications.models import Notification
+from crowdraise.platform.errors import DomainError
+
+from .support import (
+    ACTIVATED,
     API,
+    EQUITY,
+    EQUITY_DIST,
+    NOW,
     Q1,
-    WHY,
     admin,
     api,
-    code,
+    at,
+    document,
     drain,
     entitled_contract,
-    equity,
-    evidence_doc,
-    fields,
+    make_founder,
+    make_investor,
+    make_startup,
     notifications_for,
-    pnl_body,
     post,
     report,
-    send_report,
-    startup_of,
 )
-from crowdraise.events.models import OutboxEvent
-from crowdraise.notifications.models import Notification
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fund_env")]
-MARCH = (date(2027, 3, 1), date(2027, 3, 31))
 
 
-def _one(dcc, clock, extra=None):
-    startup = startup_of()
-    contract = entitled_contract(dcc, startup, extra)
-    clock.move_to(AFTER_Q1)
-    return startup, contract
+@pytest.fixture
+def startup(dcc: Any) -> Any:
+    with at(ACTIVATED):
+        s = make_startup()
+        entitled_contract(dcc, s)
+    with at(NOW):
+        yield s
 
 
-def test_dist_t01_submit_whole_quarter(dcc, clock):
-    startup, contract = _one(dcc, clock)
-    response = send_report(dcc, startup, Q1, 5_000_000, 4_000_000)
+def events_of(type_: str) -> int:
+    return OutboxEvent.objects.filter(type=type_).count()
+
+
+def error(response: Any) -> tuple[int, str]:
+    return response.status_code, response.json()["error"]["code"]
+
+
+def field(response: Any, name: str) -> bool:
+    return error(response) == (400, "validation_error") and name in response.json()["error"]["details"]["fields"]
+
+
+def test_dist_t01_quarterly_report_is_accepted_and_announced_once(dcc: Any, startup: Any) -> None:
+    investor = Contract.objects.get(startup=startup).investor
+    response = report(dcc, startup, revenue=3_000_000, expenses=1_200_000)
+
     assert response.status_code == 201, response.content
-    body = response.json()
-    assert body["status"] == "accepted" and body["frequency"] == "quarterly"
-    assert body["net_profit_minor"] == 1_000_000
-    assert OutboxEvent.objects.filter(type="pnl.accepted").count() == 1
-    assert OutboxEvent.objects.filter(type="pnl.submitted").count() == 1
-    assert notifications_for(contract.investor, "pnl.submitted").count() == 1
+    data = response.json()
+    assert (data["status"], data["frequency"], data["net_profit_minor"]) == ("accepted", "quarterly", 1_800_000)
+    assert events_of("pnl.submitted") == 1
+    assert events_of("pnl.accepted") == 1
+    assert notifications_for(investor, "pnl.submitted").count() == 1
 
 
-def test_dist_t02_repeats(dcc, clock):
-    startup, _ = _one(dcc, clock)
-    key = str(uuid.uuid4())
-    first = send_report(dcc, startup, Q1, 5_000_000, 4_000_000, key=key)
-    again = send_report(dcc, startup, Q1, 5_000_000, 4_000_000, key=key)
+def test_dist_t02_same_key_replays_and_new_key_is_refused(dcc: Any, startup: Any) -> None:
+    first = report(dcc, startup, key="pnl-q1")
+    again = report(dcc, startup, key="pnl-q1")
+    other = report(dcc, startup)
+
     assert (again.status_code, again.json()) == (201, first.json())
-    assert code(send_report(dcc, startup, Q1, 1, 1)) == (409, "pnl_period_exists")
+    assert error(other) == (409, "pnl_period_exists")
     assert PnLReport.objects.count() == 1
 
 
-def test_dist_t03_wrong_periods(dcc, clock):
-    startup, _ = _one(dcc, clock)
-    odd = (date(2027, 1, 1), date(2027, 2, 14))
-    assert fields(send_report(dcc, startup, odd, 1, 1)) == ["period_end"]
-    running = (date(2027, 4, 1), date(2027, 6, 30))
-    assert fields(send_report(dcc, startup, running, 1, 1)) == ["period_end"]
-    assert code(send_report(dcc, startup, MARCH, 1, 1)) == (409, "no_distribution_contract")
+def test_dist_t03_period_rules(dcc: Any, startup: Any) -> None:
+    assert field(report(dcc, startup, period=("2027-01-01", "2027-02-14")), "period_end")
+    assert field(report(dcc, startup, period=("2027-04-01", "2027-06-30")), "period_end")
+    assert error(report(dcc, startup, period=("2027-03-01", "2027-03-31"))) == (409, "no_distribution_contract")
 
 
 @pytest.mark.parametrize(
-    "extra",
+    "terms",
+    [{"instrument": "safe", "valuation_cap": 1_000_000_000}, {"instrument": "convertible_note"}, EQUITY],
+    ids=["safe", "note", "equity-without-distribution-terms"],
+)
+def test_dist_t04_contracts_without_a_distribution_term(dcc: Any, terms: dict) -> None:
+    with at(ACTIVATED):
+        startup = make_startup()
+        entitled_contract(dcc, startup, terms)
+    with at(NOW):
+        assert error(report(dcc, startup)) == (409, "no_distribution_contract")
+
+
+def test_dist_t05_monthly_and_quarterly_series_are_separate(dcc: Any, startup: Any) -> None:
+    with at(ACTIVATED):
+        entitled_contract(dcc, startup, {**EQUITY_DIST, "distribution_frequency": "monthly"})
+
+    assert report(dcc, startup, period=("2027-03-01", "2027-03-31")).status_code == 201
+    assert report(dcc, startup, period=Q1).status_code == 201
+
+
+@pytest.mark.parametrize(
+    ("name", "changes"),
     [
-        {"instrument": "safe", "valuation_cap": 500_000_000, "distribution_frequency": "quarterly"},
-        {"instrument": "convertible_note", "discount_pct": "20.00", "distribution_frequency": "quarterly"},
-        equity(ratio=None, frequency=None),
-        equity(ratio=None),
+        ("currency", {"currency": "EUR"}),
+        ("revenue_minor", {"revenue": -1}),
+        ("revenue_minor", {"revenue": 10.0}),
+        ("expenses_minor", {"expenses": "100"}),
+        ("notes", {"notes": "x" * 2001}),
     ],
 )
-def test_dist_t04_no_entitlement(dcc, clock, extra):
-    startup, _ = _one(dcc, clock, extra)
-    assert code(send_report(dcc, startup, Q1, 1, 1)) == (409, "no_distribution_contract")
+def test_dist_t06_field_validation(dcc: Any, startup: Any, name: str, changes: dict) -> None:
+    payload = {"revenue": 100, "expenses": 50, **changes}
+    assert field(report(dcc, startup, **payload), name)
 
 
-def test_dist_t05_two_series(dcc, clock):
-    startup, _ = _one(dcc, clock)
-    clock.move_to(datetime(2027, 2, 11, tzinfo=UTC))
-    entitled_contract(dcc, startup, equity("5.00", frequency="monthly"))
-    clock.move_to(AFTER_Q1)
-    monthly = report(dcc, startup, MARCH, 3_000_000, 2_000_000)
-    quarterly = report(dcc, startup, Q1, 5_000_000, 4_000_000)
-    assert (monthly.frequency, quarterly.frequency) == ("monthly", "quarterly")
-    assert Distribution.objects.get(pnl_report=monthly).allocations.count() == 1
-    assert Distribution.objects.get(pnl_report=quarterly).allocations.count() == 1
+def test_dist_t06_attachment_must_be_the_founders_clean_pnl_file(dcc: Any, startup: Any) -> None:
+    bad = [
+        document(startup.owner, scan="infected"),
+        document(make_founder()),
+        document(startup.owner, kind="milestone_evidence"),
+    ]
+    for doc in bad:
+        assert field(report(dcc, startup, attachment_id=str(doc.pk)), "attachment_id")
+    assert report(dcc, startup, attachment_id=str(document(startup.owner).pk)).status_code == 201
 
 
-def test_dist_t06_bad_input(dcc, clock, stranger):
-    startup, _ = _one(dcc, clock)
-    assert fields(send_report(dcc, startup, Q1, 1, 1, currency="EUR")) == ["currency"]
-    assert fields(send_report(dcc, startup, Q1, -1, 1)) == ["revenue_minor"]
-    assert fields(send_report(dcc, startup, Q1, 10.5, 2.0)) == ["expenses_minor", "revenue_minor"]
-    assert fields(send_report(dcc, startup, Q1, "100", True)) == ["expenses_minor", "revenue_minor"]
-    assert fields(send_report(dcc, startup, Q1, 1, 1, notes="n" * 2001)) == ["notes"]
-    owner = startup.owner
-    for bad in (
-        evidence_doc(owner, kind="pnl_attachment", scan="infected"),
-        evidence_doc(stranger, kind="pnl_attachment"),
-        evidence_doc(owner, kind="milestone_evidence"),
-    ):
-        assert fields(send_report(dcc, startup, Q1, 1, 1, attachment_id=str(bad.pk))) == ["attachment_id"]
-    good = evidence_doc(owner, kind="pnl_attachment")
-    sent = send_report(dcc, startup, Q1, 1, 1, attachment_id=str(good.pk), notes="n" * 2000)
-    assert sent.json()["attachment"] == {"id": str(good.pk), "filename": good.filename}
-
-
-def test_dist_t07_who_reads(dcc, clock, stranger):
-    startup, contract = _one(dcc, clock)
-    clock.move_to(datetime(2027, 2, 12, tzinfo=UTC))
-    ended = entitled_contract(dcc, startup)
-    clock.move_to(AFTER_Q1)
-    document = evidence_doc(startup.owner, kind="pnl_attachment")
-    row = report(dcc, startup, Q1, 5, 4, reported_net_minor=1, attachment_id=str(document.pk))
+def test_dist_t07_only_the_founder_and_current_investors_can_read(dcc: Any, startup: Any) -> None:
+    investor = Contract.objects.get(startup=startup).investor
+    with at(ACTIVATED):
+        ended = entitled_contract(dcc, startup)
     Contract.objects.filter(pk=ended.pk).update(status="TERMINATED")
-    listing, detail = f"{API}/startups/{startup.pk}/pnl", f"{API}/pnl/{row.pk}"
-    download = f"{API}/files/{document.pk}/download"
-    seen = api(contract.investor).get(detail)
-    assert seen.status_code == 200 and seen.json()["flags"] == [] and seen.json()["reported_net_minor"] is None
-    assert len(api(contract.investor).get(listing).json()["results"]) == 1
-    assert api(contract.investor).get(download).status_code == 200
-    assert api(startup.owner).get(detail).json()["reported_net_minor"] == 1
-    for other in (ended.investor, stranger, startup_of().owner):
-        assert code(api(other).get(detail)) == (404, "not_found")
-        assert code(api(other).get(listing)) == (404, "not_found")
-        assert api(other).get(download).status_code in (403, 404)
-    assert code(post(dcc, contract.investor, f"/startups/{startup.pk}/pnl", pnl_body(Q1, 1, 1))) == (404, "not_found")
+    doc = document(startup.owner)
+    report_id = report(dcc, startup, attachment_id=str(doc.pk)).json()["id"]
+    urls = (f"{API}/pnl/{report_id}", f"{API}/startups/{startup.pk}/pnl")
+
+    for url in urls:
+        assert api(startup.owner).get(url).status_code == 200
+        assert api(investor).get(url).status_code == 200
+        for outsider in (ended.investor, make_investor(), make_founder()):
+            assert error(api(outsider).get(url)) == (404, "not_found")
+    assert api(investor).get(urls[1]).json()["results"][0]["id"] == report_id
+    assert error(report(dcc, startup, user=make_founder())) == (404, "not_found")
+    assert files.get_for_user(doc.pk, investor).pk == doc.pk  # the attachment follows the report
+    with pytest.raises(DomainError):
+        files.get_for_user(doc.pk, ended.investor)
 
 
-def test_dist_t08_admin_review(dcc, clock, settings):
+def test_dist_t08_admin_review(dcc: Any, settings: Any, startup: Any) -> None:
     settings.PNL_ADMIN_REVIEW = True
-    startup, contract = _one(dcc, clock)
-    boss = admin(["payouts"])
-    row = report(dcc, startup, Q1, 5_000_000, 4_000_000)
-    assert row.status == "submitted"
-    assert not OutboxEvent.objects.filter(type="pnl.accepted").exists()
-    assert code(api(contract.investor).get(f"{API}/pnl/{row.pk}")) == (404, "not_found")
-    assert not notifications_for(contract.investor, "pnl.submitted").exists()
+    investor = Contract.objects.get(startup=startup).investor
+    reviewer = admin(["payouts"])
+    first = report(dcc, startup).json()
+    decide = f"/admin/pnl/{first['id']}/decision"
 
-    def decide(pk, **body):
-        return post(dcc, boss, f"/admin/pnl/{pk}/decision", body, admin=True)
+    assert first["status"] == "submitted"
+    assert events_of("pnl.accepted") == 0
+    assert not notifications_for(investor, "pnl.submitted").exists()
+    assert error(api(investor).get(f"{API}/pnl/{first['id']}")) == (404, "not_found")
+    assert field(post(dcc, reviewer, decide, {"decision": "reject"}, admin=True), "reason")
 
-    assert fields(decide(row.pk, decision="reject")) == ["reason"]
-    assert fields(decide(row.pk, decision="maybe", reason=WHY)) == ["decision"]
-    refused = decide(row.pk, decision="reject", reason=WHY)
-    assert refused.status_code == 200 and refused.json()["status"] == "rejected"
-    assert notifications_for(startup.owner, "pnl.rejected").count() == 1
-    assert code(decide(row.pk, decision="accept")) == (409, "invalid_status_transition")
-    second = report(dcc, startup, Q1, 6_000_000, 4_000_000)
-    assert decide(second.pk, decision="accept").json()["status"] == "accepted"
-    assert OutboxEvent.objects.filter(type="pnl.accepted").count() == 1
-    assert Distribution.objects.get().pnl_report_id == second.pk
+    rejected = post(dcc, reviewer, decide, {"decision": "reject", "reason": "The figures are wrong."}, admin=True)
+    assert rejected.json()["status"] == "rejected"
+    assert AuditLog.objects.get(action="pnl.decided").data["reason"] == "The figures are wrong."
+    assert events_of("pnl.accepted") == 0
 
-
-def test_dist_t09_reminders(dcc, clock):
-    startup, _ = _one(dcc, clock)
-    end_of_due_day = datetime(2027, 4, 15, 23, 59, 59, tzinfo=UTC)
-
-    def sweep(days):
-        now = end_of_due_day - timedelta(days=days)
-        clock.move_to(now)
-        for _ in range(2):
-            with dcc(execute=True):
-                reminders.process(now)
-            drain(dcc)
-        return notifications_for(startup.owner, "pnl.due_reminder").count()
-
-    assert sweep(8) == 0
-    assert sweep(6.9) == 1
-    assert sweep(3) == 1
-    assert sweep(0.9) == 2
-    clock.move_to(AFTER_Q1)
-    Notification.objects.all().delete()
-    report(dcc, startup, Q1, 1, 1)
-    assert sweep(6) == 0 and sweep(0.5) == 0
+    second = report(dcc, startup).json()
+    accepted = post(dcc, reviewer, f"/admin/pnl/{second['id']}/decision", {"decision": "accept"}, admin=True)
+    assert accepted.json()["status"] == "accepted"
+    assert events_of("pnl.accepted") == 1
+    assert notifications_for(investor, "pnl.submitted").count() == 1
+    again = post(dcc, reviewer, f"/admin/pnl/{second['id']}/decision", {"decision": "accept"}, admin=True)
+    assert error(again) == (409, "invalid_status_transition")
 
 
-def test_dist_t10_permission_and_leaks(dcc, clock, settings):
+def _sweep(dcc: Any, day: int) -> int:
+    """Run the sweep twice on April `day` 2027; returns how many reminders now exist."""
+    with dcc(execute=True):
+        reminders.process(datetime(2027, 4, day, 9, tzinfo=UTC))
+        reminders.process(datetime(2027, 4, day, 10, tzinfo=UTC))
+    drain(dcc)
+    return Notification.objects.filter(type="pnl.due_reminder").count()
+
+
+def test_dist_t09_reminders_at_seven_days_and_one_day(dcc: Any, startup: Any) -> None:
+    # Q1 ends March 31, so with 15 days of grace it is due April 15.
+    assert [_sweep(dcc, day) for day in (7, 8, 14)] == [0, 1, 2]
+    assert set(Notification.objects.filter(type="pnl.due_reminder").values_list("user_id", flat=True)) == {
+        startup.owner_id
+    }
+
+
+def test_dist_t09_no_reminder_once_the_report_exists(dcc: Any, startup: Any) -> None:
+    assert report(dcc, startup).status_code == 201
+    assert [_sweep(dcc, day) for day in (8, 14)] == [0, 0]
+
+
+def test_dist_t10_permission_and_no_figures_in_records(dcc: Any, settings: Any, startup: Any, json_logs: list) -> None:
     settings.PNL_ADMIN_REVIEW = True
-    startup, _ = _one(dcc, clock)
-    row = report(dcc, startup, Q1, 7_654_321, 1_234_567, notes="secret note about money")
-    refused = post(dcc, admin(["monitoring"]), f"/admin/pnl/{row.pk}/decision", {"decision": "accept"}, admin=True)
-    assert code(refused) == (403, "forbidden_role")
-    accepted = post(dcc, admin(["payouts"]), f"/admin/pnl/{row.pk}/decision", {"decision": "accept"}, admin=True)
-    assert accepted.status_code == 200, accepted.content
-    texts = [str(v) for v in AuditLog.objects.filter(action__startswith="pnl.").values()]
-    texts += [str(v) for v in OutboxEvent.objects.values_list("payload", flat=True)]
-    texts += [str(v) for v in Notification.objects.values_list("body", "payload")]
-    for text in texts:
-        for figure in ("7654321", "1234567", "6419754", "76,543", "secret note"):
-            assert figure not in text
+    made = report(dcc, startup, revenue=987_654_321, expenses=123_456_789, notes="PRIVATE-NOTE").json()
+    response = post(dcc, admin(["kyc"]), f"/admin/pnl/{made['id']}/decision", {"decision": "accept"}, admin=True)
+    assert error(response) == (403, "forbidden_role")
+    post(dcc, admin(["payouts"]), f"/admin/pnl/{made['id']}/decision", {"decision": "accept"}, admin=True)
 
-
-def test_dist_periods_are_calendar_periods():
-    assert periods.frequency_of(date(2028, 2, 1), date(2028, 2, 29)) == "monthly"
-    assert periods.frequency_of(date(2027, 2, 1), date(2027, 2, 27)) is None
-    assert periods.frequency_of(date(2027, 1, 1), date(2027, 12, 31)) == "annually"
-    assert periods.frequency_of(date(2027, 2, 1), date(2027, 4, 30)) is None
-    before = periods.previous(periods.period_for(date(2027, 2, 5), "quarterly"))
-    assert (before.start, before.end) == (date(2026, 10, 1), date(2026, 12, 31))
+    records = [str(r) for r in AuditLog.objects.values_list("data", flat=True)]
+    records += [str(p) for p in OutboxEvent.objects.values_list("payload", flat=True)]
+    records += [str(line) for line in json_logs]
+    records += [f"{b} {p}" for b, p in Notification.objects.values_list("body", "payload")]
+    for text in records:
+        for secret in ("987654321", "123456789", "864197532", "PRIVATE-NOTE"):
+            assert secret not in text, text
+    assert timezone.now() > ACTIVATED

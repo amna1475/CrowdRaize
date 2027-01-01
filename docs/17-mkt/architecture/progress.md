@@ -4,8 +4,8 @@ The Implementer updates this table after every feature (🟡 while working, ✅ 
 
 | Order | Feature ID | Name | Status | Tests passed |
 |---|---|---|---|---|
-| 1 | MKT-F01 | Seller listings and agent definitions | ⬜ | — (T01–T09) |
-| 2 | MKT-F02 | Admin listing review and moderation | ⬜ | — (T10–T14) |
+| 1 | MKT-F01 | Seller listings and agent definitions | 🟡 built; whole suite not green for reasons outside MKT | T01–T09 (107 tests) |
+| 2 | MKT-F02 | Admin listing review and moderation | 🟡 built; whole suite not green for reasons outside MKT | T10–T14 (32 tests) |
 | 3 | MKT-F03 | Browse, search, filter and detail | ⬜ | — (T15–T20) |
 | 4 | MKT-F04 | Purchase and My agents | ⬜ | — (T21–T32) |
 | 5 | MKT-F05 | Portable delivery | ⬜ | — (T33–T36) |

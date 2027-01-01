@@ -42,7 +42,7 @@ Design choices worth knowing (decisions PD-1 to PD-15 in `architecture/pitch-mod
 | F05 | Feasibility report (content and PDF) | Built | Score and verdict computed in code |
 | F06 | Pitch deck (content and PPTX) | Built | python-pptx |
 | F07 | Proposal and executive summary (PDF) | Built | ReportLab |
-| F08 | Publish and public pitch API | Built | Needs all documents ready, owner active, issuer complete |
+| F08 | Publish and public pitch API | Built | Needs all documents ready, owner active; issuer details optional |
 | F09, F10, F11 | Web screens | Frontend engineer | Not tracked here |
 | F12 | Gold examples and quality checker | Built | Code checks + AI rubric, one regeneration, flagging |
 | F13 | Regression set and QA gate | Built | `make qa-docs`, `make qa-live`, baseline acceptance |
@@ -328,7 +328,7 @@ sequenceDiagram
   F->>P: POST /startups/{id}/publish {reviewed_flagged?}
   P->>P: lock Startup; refuse if already public (409 illegal_transition)
   P->>C: run all checks
-  Note over C: status_ready, artifacts_ready (all 4 for latest context), owner_active (active founder),<br/>issuer_complete, flagged_reviewed
+  Note over C: status_ready, artifacts_ready (all 4 for latest context), owner_active (active founder),<br/>flagged_reviewed
   alt any missing
     P-->>F: 409 not_ready_to_publish {missing: [...]}
   else all ok

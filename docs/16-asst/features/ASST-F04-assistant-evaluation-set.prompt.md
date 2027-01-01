@@ -73,9 +73,10 @@ flowchart LR
 - [ ] Implementation Report (Section 9) filled with real command output
 - [ ] No TODOs, hard-coded secrets or skipped tests left behind
 
-## 9. Implementation Report (left blank; the Implementer fills this in)
-- Files created/modified (with one-line purpose each)
-- Public interface as actually built (signatures/routes), including any deviations from Section 4 and why
-- Commands run and real results (`make lint`, `make test` summary line, manual checks)
-- Notes for the next engineer: how to call and extend this feature, pitfalls
-- Known limitations and follow-ups
+## 9. Implementation Report
+- Files: `assistant/tests/assistant_eval/`, `apps/ai/tests/assistant_eval_app.py` (test only), `Makefile` (`assistant-eval`).
+- Interface: `make assistant-eval` (scripted) and `make assistant-eval LIVE=1`.
+- Result: 35 questions, scripted: intents, tools, figures and refusals 100%; a wrong expected figure exits non-zero and names the question.
+- Deviations: the AI service runs as its own process against a test Core server, because Core cannot import the graph.
+- Limitations: the live run has never been executed (it costs money).
+- Full suite: run once at the end over F01 to F04 together (not separately after each feature). `make lint` stops at `check-env` on two variables missing from `.env.example` that predate ASST, so ruff, format and mypy were run per app (no findings in ASST files; `makemigrations --check`: no changes).

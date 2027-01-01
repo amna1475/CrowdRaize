@@ -1,284 +1,331 @@
 # mypy: ignore-errors
-"""DIST-T41 … DIST-T50: approval, the founder's payment and refunds of corrections (F05)."""
+"""DIST-F05: approval, founder funding, after-funding corrections and reminders (DIST-T41 … T50)."""
 
-import uuid
 from datetime import timedelta
+from typing import Any
+from uuid import uuid4
 
 import pytest
 
-from crowdraise import ledger
-from crowdraise.distributions import batch, payout_holds
-from crowdraise.distributions.models import Distribution, DistributionRefund
-from crowdraise.distributions.tests.support import (
-    API,
-    WHY,
-    admin,
-    api,
-    approve,
-    assert_balanced,
-    challenge,
-    code,
-    computed,
-    drain,
-    funded,
-    hold_of,
-    notifications_for,
-    pay_in,
-    post,
-    provider_calls,
-    rows,
-    run_batch,
-    run_daily,
-)
+from crowdraise.contracts.models import Contract
+from crowdraise.distributions import funding, payout_holds
+from crowdraise.distributions.models import Distribution, DistributionAllocation, DistributionRefund, PayoutHold
 from crowdraise.funding import retries
 from crowdraise.funding.models import MoneyRetryRequest, UnmatchedPayment
 from crowdraise.funding.tests.support import send_event
+from crowdraise.ledger import services as ledger
 from crowdraise.ledger.models import JournalEntry
+from crowdraise.milestones import statements
 from crowdraise.payments.testing import fake_payments
+
+from .support import (
+    NOW,
+    admin,
+    allocation,
+    approve,
+    at,
+    computed,
+    drain,
+    funded,
+    notifications_for,
+    post,
+    refreshed,
+    settle,
+)
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fund_env")]
 
-
-def _clearing(dist):
-    return ledger.balance(ledger.account("distribution_clearing", ("distribution", dist.pk)))
+DECIDE = "Checked the bank statements."
 
 
-def _statement(contract):
-    return api(contract.investor).get(f"{API}/contracts/{contract.pk}/statement").json()
+@pytest.fixture
+def pair(dcc: Any) -> Any:
+    distribution, (one, two) = computed(dcc)
+    with at(NOW + timedelta(days=1)):
+        yield distribution, one, two
 
 
-def _correct(dcc, row, amount):
-    with dcc(execute=True):
-        payout_holds.correct(hold_of(row), amount_minor=amount, actor=admin(["payouts"]), reason=WHY)
-    drain(dcc)
+def clearing(distribution: Any) -> int:
+    return ledger.balance(ledger.account("distribution_clearing", ("distribution", distribution.pk), "USD"))
 
 
-def _success(dist, **changes):
+def entries(kind: str = "distribution_in") -> int:
+    return JournalEntry.objects.filter(kind=kind).count()
+
+
+def shown(contract: Contract) -> int:
+    return statements.totals(Contract.objects.get(pk=contract.pk))["distributions_minor"]
+
+
+def code(response: Any) -> tuple[int, str]:
+    return response.status_code, response.json()["error"]["code"]
+
+
+def request_of(distribution: Any) -> dict:
+    return fake_payments.payment_request(refreshed(distribution).funding_provider_ref)
+
+
+def event_data(distribution: Any, **changes: Any) -> dict:
+    doc = request_of(distribution)
     data = {
-        "payment_request_id": dist.funding_provider_ref,
-        "charge_id": f"chg_{uuid.uuid4().hex[:8]}",
-        "amount_minor": dist.total_due_minor,
+        "payment_request_id": doc["id"],
+        "charge_id": f"chg_{uuid4().hex[:8]}",
+        "amount_minor": doc["amount_minor"],
         "currency": "USD",
-        "method": "ach_debit",
-        "metadata": {"kind": "distribution", "distribution_id": str(dist.pk), "attempt": str(dist.attempt)},
+        "metadata": doc["metadata"],
         "failure_code": None,
         "return_code": None,
         "fee_minor": 0,
     }
-    return {**data, **changes}
+    data.update(changes)
+    return data
 
 
-def test_dist_t41_approve_and_pay(dcc, clock):
-    dist = computed(dcc, clock)
-    body = approve(dcc, dist).json()
-    assert body["status"] == "funding" and body["payment"]["url"].startswith("http")
-    assert body["payment"]["total_due_minor"] == 75_000 + body["payment"]["processing_cost_minor"] > 75_000
-    dist = pay_in(dcc, dist, run=False)
-    assert dist.status == "executing"
-    entries = JournalEntry.objects.filter(kind="distribution_in", ref_type="distribution_allocation")
-    assert {e.contract_id for e in entries} == {r.contract_id for r in rows(dist)} and entries.count() == 2
-    cost = JournalEntry.objects.get(kind="distribution_in", ref_type="distribution")
-    assert max(p.amount_minor for p in cost.postings.all()) == dist.processing_cost_minor
-    assert _clearing(dist) == 75_000
-    assert _statement(rows(dist)[0].contract)["distributions_minor"] == 50_000
-    assert_balanced()
+def hold_and_correct(dcc: Any, contract: Contract, amount: int) -> None:
+    row = allocation(contract)
+    with dcc(execute=True):
+        hold = payout_holds.create(scope="distribution_allocation", target_id=row.pk, source="admin", reason="Check.")
+        payout_holds.correct(hold, amount_minor=amount, actor=admin(["payouts"]), reason=DECIDE)
+    drain(dcc)
 
 
-def test_dist_t42_approve_refused(dcc, clock, stranger, monkeypatch):
-    dist = computed(dcc, clock)
-    assert code(approve(dcc, dist, rows(dist)[0].investor)) == (403, "forbidden_role")
-    assert code(approve(dcc, dist, stranger)) == (404, "not_found")
-    monkeypatch.setattr("crowdraise.funding.gate.enabled", lambda: False)
-    assert code(approve(dcc, dist)) == (409, "held_payments_disabled")
-    monkeypatch.undo()
-    key = str(uuid.uuid4())
-    first = approve(dcc, dist, key=key)
-    assert approve(dcc, dist, key=key).json() == first.json()
-    assert code(approve(dcc, dist)) == (409, "invalid_status_transition")
-    Distribution.objects.filter(pk=dist.pk).update(status="cancelled")
-    assert code(approve(dcc, dist)) == (409, "invalid_status_transition")
+def test_dist_t41_approve_then_pay(dcc: Any, pair: Any) -> None:
+    distribution, one, two = pair
+    response = approve(dcc, distribution)
+
+    data = response.json()
+    assert response.status_code == 200, response.content
+    assert (data["status"], data["funding_link_url"] != "") == ("funding", True)
+    cost = data["processing_cost_minor"]
+    assert cost > 0 and request_of(distribution)["amount_minor"] == 75_000 + cost
+
+    settle(dcc, refreshed(distribution).funding_provider_ref)
+    assert refreshed(distribution).status == "executing"
+    per_allocation = JournalEntry.objects.filter(kind="distribution_in", ref_type="distribution_allocation")
+    assert sorted(per_allocation.values_list("contract_id", flat=True)) == sorted([one.pk, two.pk])
+    assert entries() == 3  # one per allocation plus the processing cost
+    assert clearing(distribution) == 75_000
+    assert (shown(one), shown(two)) == (50_000, 25_000)
 
 
-def test_dist_t43_replayed_webhook(dcc, clock):
-    dist = computed(dcc, clock)
-    approve(dcc, dist)
-    dist.refresh_from_db()
-    data = _success(dist)
-    for i in range(5):
-        assert send_event(dcc, "payment_request.succeeded", data, event_id=f"evt_same_{i % 2}").status_code == 200
-    assert JournalEntry.objects.filter(kind="distribution_in").count() == 3
+def test_dist_t41_processing_cost_covers_itself(dcc: Any) -> None:
+    """The fake charges its fee on everything paid, so the cost added on top must cover its own fee too."""
+    distribution, _ = computed(dcc, "10.00", net=2_000_000)
+    cost = funding.processing_cost(100_000)
+    from crowdraise.payments.fake import processing_cost as charged
+
+    assert charged(100_000 + cost, "ach_debit") <= cost
+    assert distribution.distributable_minor == 100_000
+
+
+def test_dist_t42_approval_rules(dcc: Any, pair: Any, settings: Any) -> None:
+    distribution, one, _ = pair
+    assert code(approve(dcc, distribution, one.investor)) == (404, "not_found")
+    first = approve(dcc, distribution, key="approve-1")
+    assert approve(dcc, distribution, key="approve-1").json() == first.json()
+    assert code(approve(dcc, distribution)) == (409, "invalid_status_transition")
+    Distribution.objects.filter(pk=distribution.pk).update(status="cancelled")
+    assert code(approve(dcc, distribution)) == (409, "invalid_status_transition")
+
+
+def test_dist_t42_funding_gate(dcc: Any, pair: Any, monkeypatch: Any) -> None:
+    from crowdraise.funding import gate
+    from crowdraise.platform.errors import DomainError
+
+    def closed() -> None:
+        raise DomainError("held_payments_disabled", "Payments are switched off.", 409)
+
+    monkeypatch.setattr(gate, "assert_enabled", closed)
+    assert code(approve(dcc, pair[0])) == (409, "held_payments_disabled")
+    assert refreshed(pair[0]).status == "computed"
+
+
+def test_dist_t43_success_replayed_posts_once(dcc: Any, pair: Any) -> None:
+    distribution = pair[0]
+    approve(dcc, distribution)
+    data = event_data(distribution)
+    for _ in range(5):
+        assert send_event(dcc, "payment_request.succeeded", data, event_id="evt_same").status_code == 200
+    send_event(dcc, "payment_request.succeeded", data)  # same charge, new event
+
+    assert entries() == 3
+    assert clearing(distribution) == 75_000
     assert not UnmatchedPayment.objects.exists()
 
 
-def test_dist_t44_unmatched_money(dcc, clock):
-    dist = computed(dcc, clock)
-    approve(dcc, dist)
-    dist.refresh_from_db()
-    meta = {"kind": "distribution", "distribution_id": str(uuid.uuid4())}
-    for changes, reason in (
-        ({"amount_minor": 5}, "amount_mismatch"),
-        ({"payment_request_id": "pr_old"}, "superseded_request"),
-        ({"metadata": meta}, "unknown_reference"),
-    ):
-        send_event(dcc, "payment_request.succeeded", _success(dist, **changes))
-        assert UnmatchedPayment.objects.filter(reason=reason).count() == 1
-        dist.refresh_from_db()
-        assert dist.status == "funding"
-    assert UnmatchedPayment.objects.count() == 3 and not JournalEntry.objects.filter(kind="distribution_in").exists()
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"amount_minor": 75_000},
+        {"payment_request_id": "pr_superseded"},
+        {"metadata": {"kind": "distribution", "distribution_id": str(uuid4())}},
+    ],
+    ids=["amount", "superseded", "unknown"],
+)
+def test_dist_t44_money_that_does_not_match_is_parked(dcc: Any, pair: Any, changes: dict) -> None:
+    distribution = pair[0]
+    approve(dcc, distribution)
+    send_event(dcc, "payment_request.succeeded", event_data(distribution, **changes))
+
+    assert UnmatchedPayment.objects.count() == 1
+    assert refreshed(distribution).status == "funding"
+    assert entries() == 0
 
 
-def test_dist_t45_failed_then_paid(dcc, clock):
-    dist = computed(dcc, clock)
-    approve(dcc, dist)
-    dist.refresh_from_db()
-    old = dist.funding_provider_ref
-    with dcc(execute=True):
-        fake_payments.simulate_processing(old)
-    assert code(post(dcc, dist.startup.owner, f"/distributions/{dist.pk}/funding-link")) == (409, "payment_processing")
-    with dcc(execute=True):
-        fake_payments.simulate_failure(old)
-    drain(dcc)
-    assert notifications_for(dist.startup.owner, "payment.failed").count() == 1
-    link = post(dcc, dist.startup.owner, f"/distributions/{dist.pk}/funding-link")
-    assert link.status_code == 200, link.content
-    dist.refresh_from_db()
-    assert dist.attempt == 2 and dist.funding_provider_ref != old
-    again = post(dcc, dist.startup.owner, f"/distributions/{dist.pk}/funding-link").json()
-    assert again["payment"]["url"] == link.json()["payment"]["url"]
-    assert pay_in(dcc, dist, run=False).status == "executing"
+def test_dist_t45_failed_debit_then_a_new_link(dcc: Any, pair: Any) -> None:
+    distribution = pair[0]
+    approve(dcc, distribution)
+    first = refreshed(distribution).funding_provider_ref
+    settle(dcc, first, "simulate_failure")
+    assert refreshed(distribution).status == "funding"
+    assert notifications_for(distribution.startup.owner, "payment.failed").count() == 1
+
+    response = post(dcc, distribution.startup.owner, f"/distributions/{distribution.pk}/funding-link")
+    assert response.status_code == 200
+    second = refreshed(distribution).funding_provider_ref
+    assert second != first
+    settle(dcc, second)
+    assert refreshed(distribution).status == "executing"
 
 
-def test_dist_t46_provider_down(dcc, clock):
-    dist = computed(dcc, clock)
-    fake_payments.fail_next("create_payment_request", times=2)
-    response = approve(dcc, dist)
-    assert response.status_code == 200 and response.json()["status"] == "approved"
-    link = f"/distributions/{dist.pk}/funding-link"
-    assert code(post(dcc, dist.startup.owner, link)) == (503, "provider_unavailable")
-    assert post(dcc, dist.startup.owner, link).json()["status"] == "funding"
+def test_dist_t46_provider_down_at_approval(dcc: Any, pair: Any) -> None:
+    distribution = pair[0]
+    fake_payments.fail_next("create_payment_request")
+    response = approve(dcc, distribution)
+
+    assert (response.status_code, response.json()["status"]) == (200, "approved")
+    link = post(dcc, distribution.startup.owner, f"/distributions/{distribution.pk}/funding-link")
+    assert link.json()["status"] == "funding" and link.json()["funding_link_url"]
 
 
-def test_dist_t47_correction_before_payment(dcc, clock):
-    dist = computed(dcc, clock)
-    approve(dcc, dist)
-    dist.refresh_from_db()
-    old = dist.funding_provider_ref
-    a = rows(dist)[0]
-    challenge(dcc, a)
-    _correct(dcc, a, 40_000)
-    dist.refresh_from_db()
-    assert (dist.status, dist.distributable_minor, dist.funding_provider_ref) == ("computed", 65_000, "")
-    with dcc(execute=True):
-        fake_payments.simulate_success(old)
-    drain(dcc)
-    dist.refresh_from_db()
-    assert dist.status == "computed" and UnmatchedPayment.objects.get().reason == "superseded_request"
-    assert funded(dcc, dist).status == "executing" and _clearing(dist) == 65_000
+def test_dist_t47_correction_between_approval_and_payment(dcc: Any, pair: Any) -> None:
+    distribution, one, _ = pair
+    approve(dcc, distribution)
+    old = event_data(distribution)
+    hold_and_correct(dcc, one, 40_000)
+
+    refreshed(distribution)
+    assert (distribution.status, distribution.distributable_minor) == ("computed", 65_000)
+    assert distribution.funding_link_url == ""
+    send_event(dcc, "payment_request.succeeded", old)
+    assert entries() == 0 and UnmatchedPayment.objects.count() == 1
+    assert approve(dcc, distribution).status_code == 200
+    assert request_of(distribution)["amount_minor"] == 65_000 + refreshed(distribution).processing_cost_minor
 
 
-def test_dist_t48_correction_after_payment(dcc, clock):
-    dist = computed(dcc, clock, onboard=True)
-    a, b = rows(dist)
-    challenge(dcc, a)
-    funded(dcc, dist)
-    fake_payments.fail_next("refund", times=2)
-    _correct(dcc, a, 30_000)
+def test_dist_t47_correction_waits_for_a_payment_in_flight(dcc: Any, pair: Any) -> None:
+    from crowdraise.platform.errors import DomainError
+
+    distribution, one, _ = pair
+    approve(dcc, distribution)
+    settle(dcc, refreshed(distribution).funding_provider_ref, "simulate_processing")
+    with pytest.raises(DomainError) as raised:
+        hold_and_correct(dcc, one, 40_000)
+    assert raised.value.code == "payment_processing"
+
+
+def test_dist_t48_correction_after_payment_refunds_once(dcc: Any, pair: Any) -> None:
+    distribution, one, _ = pair
+    funded(dcc, distribution)
+    hold_and_correct(dcc, one, 40_000)
+
     refund = DistributionRefund.objects.get()
-    assert (refund.status, refund.amount_minor) == ("failed", 20_000)
-    request = MoneyRetryRequest.objects.get(kind="refund")
+    assert (refund.status, refund.amount_minor) == ("succeeded", 10_000)
+    assert shown(one) == 40_000
+    assert clearing(distribution) == 65_000
     with dcc(execute=True):
-        retries.confirm(request, actor=admin(["payouts"]), reason=WHY)
-    drain(dcc)
-    refund.refresh_from_db()
-    dist.refresh_from_db()
-    assert refund.status == "succeeded" and dist.status == "completed" and _clearing(dist) == 0
-    assert _statement(a.contract)["distributions_minor"] == 30_000
-    assert notifications_for(dist.startup.owner, "refund.completed").count() == 1
-    assert JournalEntry.objects.filter(kind="refund").count() == 1
-    boss = admin(["payouts"])
-    for status in ("succeeded", "failed"):
-        send_event(dcc, f"refund.{status}", {"id": refund.provider_ref, "status": status})
-    refund.refresh_from_db()
-    assert refund.status == "succeeded" and JournalEntry.objects.filter(kind="refund").count() == 1
-    assert notifications_for(boss, "transfer.failed").count() == 1
-    assert_balanced()
+        funding.execute_refund(refund.pk)
+    assert entries("refund") == 1
 
 
-def test_dist_t48_refund_webhook_for_a_pending_row(dcc, clock):
-    dist = computed(dcc, clock, 1)
-    [a] = rows(dist)
-    challenge(dcc, a)
-    funded(dcc, dist)
+def test_dist_t48_refund_failing_twice_waits_for_an_admin(dcc: Any, pair: Any) -> None:
+    distribution, one, _ = pair
+    funded(dcc, distribution)
     fake_payments.fail_next("refund", times=2)
-    _correct(dcc, a, 30_000)
+    hold_and_correct(dcc, one, 40_000)
+
+    refund = DistributionRefund.objects.get()
+    request = MoneyRetryRequest.objects.get()
+    assert (refund.status, request.ref_type, shown(one)) == ("failed", "distribution_refund", 50_000)
+    with dcc(execute=True):
+        retries.confirm(request, actor=admin(["monitoring"]), reason=DECIDE)
+    drain(dcc)
+    assert refreshed(refund).status == "succeeded" and shown(one) == 40_000 and entries("refund") == 1
+
+
+def test_dist_t48_refund_webhooks(dcc: Any, pair: Any) -> None:
+    distribution, one, _ = pair
+    funded(dcc, distribution)
+    fake_payments.fail_next("refund", times=2)
+    hold_and_correct(dcc, one, 40_000)
     DistributionRefund.objects.update(status="pending", provider_ref="re_later")
-    send_event(dcc, "refund.succeeded", {"id": "re_later", "status": "succeeded"})
-    assert DistributionRefund.objects.get().status == "succeeded" and _clearing(dist) == 30_000
-    assert not MoneyRetryRequest.objects.filter(status="awaiting_confirmation").exists()
+
+    data = {"refund_id": "re_later", "status": "succeeded"}
+    for _ in range(2):
+        send_event(dcc, "refund.succeeded", data)
+    assert DistributionRefund.objects.get().status == "succeeded" and entries("refund") == 1
+
+    send_event(dcc, "refund.failed", {"refund_id": "re_later", "status": "failed"})
+    assert DistributionRefund.objects.get().status == "succeeded" and entries("refund") == 1
 
 
-def test_dist_t49_return_before_any_transfer(dcc, clock):
-    dist = computed(dcc, clock)  # nobody has a payout account, so nothing can leave
-    funded(dcc, dist, run=True)
-    assert dist.status == "executing"
-    with dcc(execute=True):
-        fake_payments.simulate_ach_return(dist.funding_provider_ref)
-    drain(dcc)
-    dist.refresh_from_db()
-    assert (dist.status, dist.attempt, _clearing(dist)) == ("funding", 2, 0)
-    assert notifications_for(dist.startup.owner, "payment.returned").count() == 1
-    assert _statement(rows(dist)[0].contract)["distributions_minor"] == 0
-    assert post(dcc, dist.startup.owner, f"/distributions/{dist.pk}/funding-link").status_code == 200
-    pay_in(dcc, dist)
-    assert _clearing(dist) == 75_000 and _statement(rows(dist)[0].contract)["distributions_minor"] == 50_000
+def test_dist_t49_ach_return_before_any_transfer(dcc: Any, pair: Any) -> None:
+    distribution, one, _ = pair
+    funded(dcc, distribution)
+    settle(dcc, distribution.funding_provider_ref, "simulate_ach_return")
+
+    assert (refreshed(distribution).status, clearing(distribution), shown(one)) == ("funding", 0, 0)
+    post(dcc, distribution.startup.owner, f"/distributions/{distribution.pk}/funding-link")
+    settle(dcc, refreshed(distribution).funding_provider_ref)
+    assert (refreshed(distribution).status, clearing(distribution), shown(one)) == ("executing", 75_000, 50_000)
 
 
-def test_dist_t49_return_after_a_transfer(dcc, clock):
-    from crowdraise.distributions.tests.support import onboarded
+def test_dist_t49_ach_return_after_a_transfer(dcc: Any, pair: Any) -> None:
+    distribution, one, two = pair
+    funded(dcc, distribution)
+    DistributionAllocation.objects.filter(contract=one).update(status="sent")
+    reviewer = admin(["payouts"])
+    before = JournalEntry.objects.count()
+    settle(dcc, distribution.funding_provider_ref, "simulate_ach_return")
 
-    boss = admin(["payouts"])
-    dist = computed(dcc, clock)
-    a, b = rows(dist)
-    onboarded(dcc, a.investor)
-    funded(dcc, dist, run=True)
-    entries = JournalEntry.objects.count()
-    with dcc(execute=True):
-        fake_payments.simulate_ach_return(dist.funding_provider_ref)
-    drain(dcc)
-    b.refresh_from_db()
-    a.refresh_from_db()
-    assert (a.status, b.status, hold_of(b).source) == ("sent", "held", "admin")
-    assert JournalEntry.objects.count() == entries
-    assert notifications_for(boss, "transfer.failed").count() == 1
+    assert JournalEntry.objects.count() == before
+    assert refreshed(distribution).status == "executing"
+    held = PayoutHold.objects.filter(source="admin", status="active")
+    assert allocation(two).pk in set(held.values_list("target_id", flat=True))
+    assert notifications_for(reviewer, "payment.returned").count() == 1
 
 
-def test_dist_t50_unpaid_reminders(dcc, clock):
-    boss = admin(["payouts"])
-    dist = computed(dcc, clock)
-    approve(dcc, dist)
-    dist.refresh_from_db()
-    founder = dist.startup.owner
-    for days, founder_count, admin_count in ((13, 0, 0), (14, 1, 0), (20, 1, 0), (30, 1, 1), (31, 1, 1)):
-        clock.move_to(dist.approved_at + timedelta(days=days, minutes=1))
-        run_daily(dcc)
-        assert notifications_for(founder, "distribution.funding_reminder").count() == founder_count
-        assert notifications_for(boss, "distribution.funding_reminder").count() == admin_count
+def test_dist_t50_funding_reminders(dcc: Any, pair: Any) -> None:
+    distribution = pair[0]
+    reviewer = admin(["payouts"])
+    approve(dcc, distribution)
+
+    def sweep(days: int) -> tuple[int, int]:
+        with dcc(execute=True):
+            funding.process_reminders(refreshed(distribution).approved_at + timedelta(days=days))
+        drain(dcc)
+        owner = notifications_for(distribution.startup.owner, "distribution.funding_reminder").count()
+        return owner, notifications_for(reviewer, "distribution.funding_reminder").count()
+
+    assert [sweep(d) for d in (13, 14, 14, 29, 30, 45)] == [(0, 0), (1, 0), (1, 0), (1, 0), (1, 1), (1, 1)]
 
 
-def test_dist_t50_each_executor_gets_its_own_refs():
-    from crowdraise.distributions import refunds
-    from crowdraise.funding import refunds as fund_refunds
-    from crowdraise.funding import treasury
+def test_dist_t50_refund_executors_are_dispatched_by_ref_type() -> None:
+    from crowdraise.distributions import funding as dist_funding
+    from crowdraise.funding import refunds
 
-    assert retries.executor_for("refund", "distribution_refund") is refunds.retry_executor
-    assert retries.executor_for("refund", "refund") is fund_refunds.retry_refund
-    assert retries.executor_for("transfer", "distribution_allocation") is batch.retry_executor
-    assert retries.executor_for("transfer", "treasury_move") is treasury.retry_executor
+    assert retries.executor_for("refund", "refund") is refunds.retry_refund
+    assert retries.executor_for("refund") is refunds.retry_refund
+    assert retries.executor_for("refund", "distribution_refund") is dist_funding.retry_refund
 
 
-def test_dist_payment_key_and_cost(dcc, clock):
-    dist = computed(dcc, clock)
-    approve(dcc, dist)
-    [call] = [c for c in provider_calls("create_payment_request") if c["metadata"]["kind"] == "distribution"]
-    assert call["idempotency_key"] == f"dist-fund:{dist.pk}:1" and call["method"] == "ach_debit"
-    assert run_batch(dcc, dist).status == "funding"  # not paid: the batch does nothing
+def test_dist_t41_openapi_names_the_operations() -> None:
+    schema = api_schema()
+    assert {"distribution_approve", "distribution_funding_link"} <= schema
+
+
+def api_schema() -> set[str]:
+    from drf_spectacular.generators import SchemaGenerator
+
+    paths = SchemaGenerator().get_schema(request=None, public=True)["paths"]
+    return {op["operationId"] for item in paths.values() for op in item.values()}

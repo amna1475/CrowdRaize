@@ -26,7 +26,7 @@ class MoneyMoveView(APIView):
                 actor=request.user, action="pipeline.money_moved", target_type="transfer", target_id="t1",
                 data={"amount_minor": amount},
             )  # fmt: skip
-            events.emit("pipeline.money_moved", {"amount_minor": amount}, dedupe_key=f"money:{entry.seq}")
+            events.emit("pipeline.money_moved", {"amount_minor": amount})
         return Response({"seq": entry.seq}, status=201)
 
 

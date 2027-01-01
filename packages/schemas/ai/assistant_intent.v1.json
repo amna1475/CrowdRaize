@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Investor assistant question labels",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["intents", "startup_mentions", "search_query", "wants_advice"],
+  "properties": {
+    "intents": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+        "enum": [
+          "sprint_progress",
+          "velocity",
+          "blockers",
+          "milestone_status",
+          "notion_notes",
+          "financials",
+          "contract_status",
+          "general"
+        ]
+      }
+    },
+    "startup_mentions": {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 120}},
+    "search_query": {"type": ["string", "null"], "maxLength": 100},
+    "wants_advice": {"type": "boolean"}
+  },
+  "examples": [{"intents": ["general"], "startup_mentions": [], "search_query": null, "wants_advice": false}]
+}

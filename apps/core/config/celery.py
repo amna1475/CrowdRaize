@@ -43,13 +43,13 @@ app.conf.beat_schedule = {
         "schedule": crontab(hour=0, minute=30),
     },
     "milestones-escalate-reviews": {"task": "milestones.escalate_reviews", "schedule": crontab(minute="*/15")},
-    "distributions-process-pnl-reminders": {
+    "distributions-pnl-reminders": {
         "task": "distributions.process_pnl_reminders",
         "schedule": crontab(minute=25),
     },
     "distributions-funding-reminders": {
         "task": "distributions.funding_reminders",
-        "schedule": crontab(hour=9, minute=15),
+        "schedule": crontab(hour=8, minute=40),
     },
     "distributions-run-pending": {"task": "distributions.run_pending", "schedule": crontab(hour=6, minute=0)},
     "distributions-reconcile": {"task": "distributions.reconcile", "schedule": crontab(hour=2, minute=0)},

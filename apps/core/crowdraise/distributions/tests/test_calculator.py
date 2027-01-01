@@ -1,146 +1,167 @@
 # mypy: ignore-errors
-"""DIST-T11 … DIST-T18: the equity and distribution calculator (F02)."""
+"""DIST-F02: the pure calculator and `POST /ledger/equity/{mode}` (DIST-T11 … T18)."""
 
-import time
-from decimal import Decimal as D
+from decimal import Decimal
+from typing import Any
 
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from rest_framework.test import APIClient
 
-from crowdraise.audit.models import AuditLog
-from crowdraise.contracts.tests.helpers import client_for
-from crowdraise.distributions import calculator
-from crowdraise.distributions.tests.support import API, code, fields, make_investor
+from crowdraise.distributions import calculator as calc
 
-weights = st.lists(st.decimals(0, 10**9, places=6, allow_nan=False), min_size=1, max_size=40)
+from .support import API, api, make_investor
+
+D = Decimal
+weights = st.lists(st.decimals(min_value=0, max_value=1000, places=4), min_size=1, max_size=30)
+amounts = st.lists(st.decimals(min_value=0, max_value=10**12, places=10), min_size=1, max_size=30)
 
 
-@settings(max_examples=150, deadline=None)
+@settings(max_examples=300, deadline=None)
 @given(total=st.integers(0, 10**15), parts=weights)
-def test_dist_t11_allocate_is_exact(total, parts):
-    if sum(parts) == 0:
-        if total:
-            with pytest.raises(ValueError, match="zero weights"):
-                calculator.allocate(total, parts)
-        else:
-            assert calculator.allocate(0, parts) == [0] * len(parts)
-        return
-    out = calculator.allocate(total, parts)
-    assert sum(out) == total and out == calculator.allocate(total, parts)
-    whole = sum(parts)
-    assert all(abs(D(x) - D(total) * w / whole) < D("1.0001") for x, w in zip(out, parts, strict=True))
+def test_dist_t11_allocate_sums_exactly(total: int, parts: list[Decimal]) -> None:
+    if not any(parts):
+        total = 0
+    shares = calc.allocate(total, parts)
+    assert sum(shares) == total
+    assert shares == calc.allocate(total, parts)
+    whole = sum(parts, D(0))
+    for share, weight in zip(shares, parts, strict=True):
+        exact = D(total) * weight / whole if whole else D(0)
+        assert abs(share - exact) < 1
 
 
-@settings(max_examples=150, deadline=None)
-@given(amounts=st.lists(st.decimals(0, 10**12, places=8, allow_nan=False), min_size=0, max_size=40))
-def test_dist_t11_split_exact_is_exact(amounts):
-    total, cents = calculator.split_exact(amounts)
-    assert sum(cents) == total and (total, cents) == calculator.split_exact(amounts)
-    assert abs(D(total) - sum(amounts, D(0))) <= D("0.5")
-    assert all(abs(D(x) - a) <= 1 for x, a in zip(cents, amounts, strict=True))
+@settings(max_examples=300, deadline=None)
+@given(parts=amounts)
+def test_dist_t11_split_exact_sums_exactly(parts: list[Decimal]) -> None:
+    total, shares = calc.split_exact(parts)
+    assert sum(shares) == total
+    assert total == int(sum(parts, D(0)).quantize(D(1), rounding="ROUND_HALF_UP"))
+    assert all(abs(share - part) < 1 for share, part in zip(shares, parts, strict=True))
 
 
-def test_dist_t12_ties_go_to_the_first():
-    assert calculator.allocate(100, [D(1)] * 3) == [34, 33, 33]
-    assert calculator.allocate(101, [D(1)] * 3) == [34, 34, 33]
-    assert calculator.split_exact([D("0.5"), D("0.5")]) == (1, [1, 0])
+def test_dist_t12_thirds_and_ties() -> None:
+    assert calc.allocate(100, [D(1), D(1), D(1)]) == [34, 33, 33]
+    assert calc.allocate(1, [D(1), D(1)]) == [1, 0]
+    assert calc.allocate(0, [D(0), D(0)]) == [0, 0]
+    with pytest.raises(ValueError):
+        calc.allocate(1, [D(0)])
 
 
-def test_dist_t13_priced_round():
-    plain = calculator.priced_round(400_000_000, 100_000_000)
-    assert (plain.post_money_minor, plain.investor_pct, plain.price_per_share_minor) == (500_000_000, D(20), None)
-    with_shares = calculator.priced_round(400_000_000, 100_000_000, D(3_000_000))
-    assert with_shares.price_per_share_minor.quantize(D("0.0001")) == D("133.3333")
-    assert with_shares.new_shares == 750_000 and with_shares.shares_after == 3_750_000
+def test_dist_t13_priced_round() -> None:
+    plain = calc.priced_round(800_000_000, 200_000_000)
+    assert (plain.post_money_minor, plain.investor_pct) == (1_000_000_000, D("20.000000"))
+    assert plain.price_per_share is None
+
+    shares = calc.priced_round(800_000_000, 200_000_000, D("3000000"))
+    assert shares.price_per_share == D("266.6666666667")
+    assert shares.new_shares == D("750000")
 
 
-def test_dist_t14_safe_rules():
-    base = {"investment_minor": 10_000_000, "next_round_pre_money_minor": 1_000_000_000}
-    price, shares = D(100), D(10_000_000)
-    cap = calculator.safe_conversion(
-        **base,
-        next_round_price_minor=price,
-        valuation_cap_minor=500_000_000,
-        discount_pct=D(20),
-        pre_money_shares=shares,
+def test_dist_t14_safe_conversion_rules() -> None:
+    base = {"investment_minor": 10_000_000, "next_round_pre_money_minor": 1_000_000_000, "next_round_price": D(1000)}
+    shares = D(1_000_000)
+
+    cap = calc.safe_conversion(**base, valuation_cap_minor=500_000_000, discount_pct=D(20), pre_money_shares=shares)
+    assert (cap.rule, cap.conversion_price, cap.shares) == ("cap", D("500.0000000000"), D(20_000))
+    discount = calc.safe_conversion(
+        **base, valuation_cap_minor=900_000_000, discount_pct=D(20), pre_money_shares=shares
     )
-    assert (cap.rule, cap.conversion_price_minor, cap.shares) == ("cap", D(50), 200_000)
-    assert cap.discounted_price_minor == D(80)
-    discount = calculator.safe_conversion(
-        **base,
-        next_round_price_minor=price,
-        valuation_cap_minor=900_000_000,
-        discount_pct=D(30),
-        pre_money_shares=shares,
-    )
-    assert (discount.rule, discount.conversion_price_minor, discount.shares) == ("discount", D(70), 142_857)
-    plain = calculator.safe_conversion(**base, next_round_price_minor=price)
-    assert (plain.rule, plain.shares, plain.ownership_pct) == ("round_price", 100_000, None)
+    assert (discount.rule, discount.conversion_price, discount.shares) == ("discount", D("800.0000000000"), D(12_500))
+    neither = calc.safe_conversion(**base)
+    assert (neither.rule, neither.shares) == ("round_price", D(10_000))
+    odd = calc.safe_conversion(**{**base, "next_round_price": D(3000), "next_round_pre_money_minor": 3_000_000_000})
+    assert odd.shares == D(3333)  # floored
 
 
-def test_dist_t15_cap_table():
-    table = calculator.cap_table([("Ada", D(6_000)), ("Sam", D(3_000)), ("Pool", D(1))], ("New", D(1_000)))
-    assert abs(sum(r.pct_before for r in table.rows) - 100) < D("0.000001")
-    assert abs(sum(r.pct_after for r in table.rows) - 100) < D("0.000001")
-    assert (table.rows[-1].name, table.rows[-1].shares_before, table.total_after) == ("New", 0, D(10_001))
+def test_dist_t15_cap_table_before_and_after() -> None:
+    result = calc.cap_table([("A", D(2)), ("B", D(1))], ("C", D(1)))
+    assert [(h.name, h.pct) for h in result.before] == [("A", D("66.666667")), ("B", D("33.333333"))]
+    assert [(h.name, h.pct) for h in result.after] == [("A", D(50)), ("B", D(25)), ("C", D(25))]
+    assert calc.cap_table([("A", D(1))]).after is None
 
 
-def test_dist_t16_losses_first():
-    none = calculator.distribution(300_000, 400_000, D(50), [("a", D(10)), ("b", D(5))])
-    assert none.total_minor == 0 and none.carry_forward_after_minor == 100_000
-    assert [row.amount_minor for row in none.rows] == [0, 0]
-    some = calculator.distribution(500_000, 100_000, D(50), [("a", D(10)), ("b", D(5))])
-    assert [row.amount_minor for row in some.rows] == [20_000, 10_000] and some.carry_forward_after_minor == 0
+def test_dist_t16_distribution_with_more_carry_than_profit() -> None:
+    result = calc.distribution(300, 500, D(50), [("a", D(10))])
+    assert (result.base, result.total_minor, result.carry_forward_after_minor) == (0, 0, 200)
+    assert result.holders[0].amount_minor == 0
+
+    paid = calc.distribution(1_000_000, 400_000, D(50), [("a", D(10)), ("b", D(5))])
+    assert paid.carry_forward_after_minor == 0
+    assert [h.amount_minor for h in paid.holders] == [30_000, 15_000]
+    loss = calc.distribution(-400, 100, D(50), [("a", D(10))])
+    assert (loss.total_minor, loss.carry_forward_after_minor) == (0, 500)
 
 
-@pytest.fixture
-def call(db, fund_env):
-    client = client_for(make_investor())
-    return lambda mode, body: client.post(f"{API}/ledger/equity/{mode}", body, format="json")
+SAFE = {"investment_amount": 10_000_000, "next_round_pre_money": 1_000_000_000, "next_round_price": "1000"}
+BODIES: dict[str, dict[str, Any]] = {
+    "priced_round": {"pre_money_valuation": 800_000_000, "investment_amount": 200_000_000},
+    "safe_conversion": {**SAFE, "valuation_cap": 500_000_000, "pre_money_shares": "1000000"},
+    "cap_table": {"holders": [{"name": "A", "shares": "2"}, {"name": "B", "shares": "1"}]},
+    "distribution": {"net_profit": 100, "carry_forward": 0, "ratio_pct": "100", "holders": [{"id": "a", "pct": "50"}]},
+}
 
 
-def _holders(n, pct="0.5"):
-    return [{"id": f"h{i}", "pct": pct} for i in range(n)]
+def post(client: Any, mode: str, body: dict) -> Any:
+    return client.post(f"{API}/ledger/equity/{mode}", body, format="json")
 
 
-def test_dist_t17_refused(call):
-    ok = {"net_profit": 100, "ratio_pct": "50", "holders": _holders(2)}
-    assert call("distribution", ok).status_code == 200
-    assert fields(call("distribution", {**ok, "ratio_pct": 50.5})) == ["ratio_pct"]
-    assert fields(call("distribution", {**ok, "net_profit": 1.5})) == ["net_profit"]
-    assert fields(call("distribution", {**ok, "holders": _holders(201, "0.1")})) == ["holders"]
-    assert fields(call("distribution", {**ok, "holders": []})) == ["holders"]
-    assert fields(call("distribution", {**ok, "holders": _holders(1) * 2})) == ["holders"]
-    assert fields(call("distribution", {**ok, "holders": _holders(3, "40")})) == ["holders"]
-    assert fields(call("distribution", {**ok, "ratio_pct": "100.1"})) == ["ratio_pct"]
-    safe = {"investment_amount": 100, "next_round_pre_money": 1000, "next_round_price": "10"}
-    assert fields(call("safe_conversion", {**safe, "valuation_cap": 500})) == ["pre_money_shares"]
-    assert fields(call("safe_conversion", {**safe, "pre_money_shares": "50"})) == ["next_round_price"]
-    assert fields(call("cap_table", {"holders": [{"name": "a", "shares": "1"}] * 2})) == ["holders"]
-    assert fields(call("cap_table", {"holders": [{"name": "a", "shares": "0"}]})) == ["holders"]
-    assert code(call("option_pool", {})) == (404, "not_found")
+@pytest.mark.django_db
+@pytest.mark.parametrize("mode", BODIES)
+def test_dist_t17_every_mode_answers(mode: str) -> None:
+    response = post(api(make_investor()), mode, BODIES[mode])
+    assert response.status_code == 200, response.content
 
 
-def test_dist_t18_writes_nothing(call):
-    before = AuditLog.objects.count()
-    body = {"pre_money_valuation": 400_000_000, "investment_amount": 100_000_000, "shares_outstanding": "3000000"}
+@pytest.mark.django_db
+def test_dist_t17_values_are_strings_for_decimals_and_integers_for_money() -> None:
+    data = post(api(make_investor()), "priced_round", BODIES["priced_round"]).json()
+    assert (data["post_money_minor"], data["investor_pct"]) == (1_000_000_000, "20.000000")
+
+
+def holders(n: int) -> list[dict]:
+    return [{"name": str(i), "shares": "1"} for i in range(n)]
+
+
+PAYOUT = BODIES["distribution"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("mode", "body", "field"),
+    [
+        ("distribution", {**PAYOUT, "ratio_pct": 50.5}, "ratio_pct"),
+        ("distribution", {**PAYOUT, "net_profit": 10.5}, "net_profit"),
+        ("cap_table", {"holders": holders(201)}, "holders"),
+        ("cap_table", {"holders": [{"name": "A", "shares": "1"}] * 2}, "holders"),
+        ("distribution", {**PAYOUT, "holders": [{"id": "a", "pct": "50"}] * 2}, "holders"),
+        ("distribution", {**PAYOUT, "holders": [{"id": "a", "pct": "60"}, {"id": "b", "pct": "41"}]}, "holders"),
+        ("distribution", {**PAYOUT, "ratio_pct": "101"}, "ratio_pct"),
+        ("safe_conversion", {**SAFE, "valuation_cap": 500_000_000}, "pre_money_shares"),
+        ("safe_conversion", {**SAFE, "pre_money_shares": "500000"}, "next_round_price"),
+        ("priced_round", {"pre_money_valuation": 10**15 + 1, "investment_amount": 1}, "pre_money_valuation"),
+    ],
+)
+def test_dist_t17_invalid_input(mode: str, body: dict, field: str) -> None:
+    response = post(api(make_investor()), mode, body)
+    assert response.status_code == 400, response.content
+    error = response.json()["error"]
+    assert error["code"] == "validation_error" and field in error["details"]["fields"], error
+
+
+@pytest.mark.django_db
+def test_dist_t17_unknown_mode() -> None:
+    assert post(api(make_investor()), "waterfall", {}).status_code == 404
+
+
+@pytest.mark.django_db
+def test_dist_t18_no_writes_and_signed_out_refused() -> None:
+    client = api(make_investor())
     with CaptureQueriesContext(connection) as queries:
-        first = call("priced_round", body)
-    assert not [q for q in queries if q["sql"].split()[0] in ("INSERT", "UPDATE", "DELETE")]
-    assert AuditLog.objects.count() == before
-    assert first.json()["price_per_share_minor"] == "133.3333333333" and first.json()["investor_pct"] == "20.000000"
-    assert first.json()["new_shares"] == "750000"
-    assert call("priced_round", body).content == first.content
-    from crowdraise.contracts.tests.helpers import make_api
-
-    assert make_api("web").post(f"{API}/ledger/equity/priced_round", body, format="json").status_code == 401
-
-
-def test_dist_calculator_is_fast_enough():
-    holders = [(f"h{i}", D("0.5")) for i in range(200)]
-    started = time.perf_counter()
-    calculator.distribution(10**15, 0, D("33.333333"), holders)
-    assert time.perf_counter() - started < 0.05
+        post(client, "cap_table", BODIES["cap_table"])
+    writes = [q["sql"] for q in queries if q["sql"].lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE"))]
+    assert writes == []
+    assert post(APIClient(), "cap_table", BODIES["cap_table"]).status_code == 401

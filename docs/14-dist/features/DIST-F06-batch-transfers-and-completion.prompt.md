@@ -100,9 +100,12 @@ flowchart TD
 - [ ] Implementation Report (Section 9) filled with real command output
 - [ ] No TODOs, hard-coded secrets or skipped tests left behind
 
-## 9. Implementation Report (left blank; the Implementer fills this in)
-- Files created/modified (with one-line purpose each)
-- Public interface as actually built (signatures/routes), including any deviations from Section 4 and why
-- Commands run and real results (`make lint`, `make test` summary line, manual checks)
-- Notes for the next engineer: how to call and extend this feature, pitfalls
-- Known limitations and follow-ups
+## 9. Implementation Report
+- Files:
+  - distributions/{batch,completion}.py: claimed transfers, retry, completion
+  - payments/{interface,fake,testing}.py: `transfer_from_platform`, `platform_balance`, `fail_after`
+  - milestones: investor onboarding, `Payout.source|source_id` (migration 0008), no ledger entry for non-release payouts, investor bank-change notice
+- Interface: `batch.run|send|run_pending`; retry ref type `distribution_allocation`; beat `distributions.run_pending`; event `distribution.completed`; notice `payout_account.needed`. Deviation: a per-allocation claim instead of one lock per distribution.
+- Tests: tests/test_batch.py (T51–T64). The last full-suite result is in the branch's final report.
+- Live check: a throwaway script ran the main journeys against a running server and Celery worker (fake providers). P&L, distribution reads, approval, challenge, payout onboarding, dashboards, the calculator and the admin list went over HTTP; events, transfers and webhooks ran in the worker. Contract setup (with a backdated activation), hold create/release/correct, the retry confirmation and reconciliation (with the clock moved on) were direct Python calls; beat did not run, so the daily task was queued by hand. It is not a line-by-line run of section 7.
+- Limitations: Dashboards are checked through `distribution_recipients` and the event, not by rendering a dashboard or observing `dashboard.invalidate`.

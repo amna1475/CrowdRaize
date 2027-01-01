@@ -266,6 +266,10 @@ def retry_executor(request: Any) -> bool:
     return execute(request.ref_id, automatic=False)
 
 
+def retry_amount(move_id: UUID) -> tuple[int, str] | None:
+    return TreasuryMove.objects.filter(pk=move_id).values_list("amount_minor", "currency").first()
+
+
 def stuck_moves() -> list[UUID]:
     """Safety net: `pending` moves untouched for 10 minutes, and `failed` ones whose Admin request went missing."""
     cutoff = timezone.now() - timedelta(minutes=c.STUCK_MOVE_MINUTES)

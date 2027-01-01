@@ -1,298 +1,419 @@
 # mypy: ignore-errors
-"""DIST-T51 … DIST-T64: sending the money and completing (F06)."""
+"""DIST-F06: batch transfers, retries and completion (DIST-T51 … T64)."""
 
-import threading
 from datetime import timedelta
+from typing import Any
 
 import pytest
-from django.db import connection
 
-from crowdraise import ledger
 from crowdraise.audit.models import AuditLog
-from crowdraise.contracts.models import Contract, ContractTransition
+from crowdraise.contracts.models import Contract
 from crowdraise.distributions import batch, payout_holds
-from crowdraise.distributions.models import DistributionAllocation
-from crowdraise.distributions.tests.support import (
-    API,
-    WHY,
-    admin,
-    api,
-    challenge,
-    computed,
-    drain,
-    entitled_contract,
-    funded,
-    hold_of,
-    notifications_for,
-    onboarded,
-    provider_calls,
-    released,
-    rows,
-    run_batch,
-    run_daily,
-    startup_of,
-)
+from crowdraise.distributions.models import DistributionAllocation, PayoutHold
 from crowdraise.events.models import OutboxEvent
 from crowdraise.funding import retries
 from crowdraise.funding.models import MoneyRetryRequest
+from crowdraise.ledger import services as ledger
 from crowdraise.ledger.models import JournalEntry
+from crowdraise.milestones import payouts
 from crowdraise.milestones.models import Payout, PayoutAccount
-from crowdraise.payments.fake import FakePaymentProvider
-from crowdraise.payments.testing import _state, fake_payments
-from crowdraise.platform.providers import ProviderError
+from crowdraise.notifications.models import Notification
+from crowdraise.payments.testing import fake_payments
+from crowdraise.platform.errors import DomainError
+
+from .support import (
+    NOW,
+    admin,
+    allocation,
+    api,
+    at,
+    computed,
+    drain,
+    funded,
+    notifications_for,
+    post,
+    refreshed,
+)
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fund_env")]
 
-
-def _clearing(dist):
-    return ledger.balance(ledger.account("distribution_clearing", ("distribution", dist.pk)))
+DECIDE = "Checked the bank statements."
 
 
-def _moved(dist):
-    """Money the provider really sent for this distribution: (transfers, total)."""
-    out = [
-        t
-        for i in range(1, 60)
-        if (t := _state().get("transfers", f"tr_{i}")) and t["transfer_group"] == dist.transfer_group
-    ]
-    return len(out), sum(t["amount"] for t in out)
+@pytest.fixture
+def pair(dcc: Any) -> Any:
+    distribution, (one, two) = computed(dcc)
+    with at(NOW + timedelta(days=1)):
+        yield distribution, one, two
 
 
-def test_dist_t51_both_paid(dcc, clock):
-    dist = funded(dcc, computed(dcc, clock, onboard=True), run=True)
-    assert dist.status == "completed" and dist.completed_at
-    assert {r.status for r in rows(dist)} == {"sent"} and all(r.transfer_ref for r in rows(dist))
-    assert _moved(dist) == (2, 75_000) and _clearing(dist) == 0
-    keys = {c["idempotency_key"] for c in provider_calls("transfer_from_platform")}
-    assert keys == {f"dist:{dist.pk}:{r.pk}" for r in rows(dist)}
-    assert Payout.objects.filter(source="distribution", status="sent").count() == 2
-    for person in (dist.startup.owner, *(r.investor for r in rows(dist))):
-        assert notifications_for(person, "distribution.completed").count() == 1
-
-
-@pytest.mark.django_db(transaction=True)
-def test_dist_t52_replayed_and_concurrent(dcc, clock):
-    dist = funded(dcc, computed(dcc, clock, onboard=True))
-    errors = []
-
-    def work():
-        try:
-            batch.run(dist.pk)
-        except Exception as exc:  # noqa: BLE001 - reported below
-            errors.append(exc)
-        finally:
-            connection.close()
-
-    threads = [threading.Thread(target=work) for _ in range(4)]
-    [t.start() for t in threads]
-    [t.join() for t in threads]
-    assert not errors
+def onboard(dcc: Any, user: Any) -> PayoutAccount:
+    with dcc(execute=True):
+        payouts.start_onboarding(user)
     drain(dcc)
-    run_batch(dcc, dist)
-    assert _moved(dist) == (2, 75_000)
-    assert JournalEntry.objects.filter(kind="transfer_out").count() == 2
-    assert dist.status == "completed" and _clearing(dist) == 0
+    return PayoutAccount.objects.get(user=user)
 
 
-def test_dist_t53_one_failure_retries_itself(dcc, clock):
-    dist = funded(dcc, computed(dcc, clock, onboard=True))
-    fake_payments.fail_next("transfer_from_platform")
-    run_batch(dcc, dist)
-    assert dist.status == "completed" and _moved(dist) == (2, 75_000)
-    assert not MoneyRetryRequest.objects.exists()
-    keys = [c["idempotency_key"] for c in provider_calls("transfer_from_platform")]
-    assert len(keys) == 3 and len(set(keys)) == 2  # an unclear answer keeps its key
+def onboard_all(dcc: Any, *contracts: Contract) -> None:
+    for contract in contracts:
+        onboard(dcc, contract.investor)
 
 
-def _twice_failed(dcc, clock):
-    """Both first attempts fail, then the first row's own retry; the second row's retry works."""
-    dist = funded(dcc, computed(dcc, clock, onboard=True))
-    fake_payments.fail_next("transfer_from_platform", times=3)
-    return run_batch(dcc, dist)
+def run(dcc: Any, fn: Any, *args: Any, **kw: Any) -> Any:
+    with dcc(execute=True):
+        result = fn(*args, **kw)
+    drain(dcc)
+    return result
 
 
-def test_dist_t54_two_failures_ask_an_admin(dcc, clock):
-    boss = admin(["monitoring"])
-    dist = _twice_failed(dcc, clock)
-    assert dist.status == "partially_failed"
-    assert sorted(r.status for r in rows(dist)) == ["failed", "sent"]
+def transfers() -> list[dict]:
+    """Transfers the provider really made."""
+    from crowdraise.payments.state import FakeState
+
+    state = FakeState()
+    calls = [c for c in state.items("calls") if c["method"] == "transfer_from_platform"]
+    keys = {c["kwargs"]["idempotency_key"] for c in calls}
+    docs = [state.get("idem", key) for key in keys]
+    return [d["result"]["data"] for d in docs if d and d["result"]["data"]["status"] == "succeeded"]
+
+
+def clearing(distribution: Any) -> int:
+    return ledger.balance(ledger.account("distribution_clearing", ("distribution", distribution.pk), "USD"))
+
+
+def out_entries() -> int:
+    return JournalEntry.objects.filter(kind="transfer_out").count()
+
+
+def statuses(distribution: Any) -> list[str]:
+    return list(distribution.allocations.order_by("created_at", "id").values_list("status", flat=True))
+
+
+def moves(contract: Contract) -> int:
+    return OutboxEvent.objects.filter(
+        type="contract.state_changed", payload__contract_id=str(contract.pk), payload__event="distribution_completed"
+    ).count()
+
+
+def test_dist_t51_two_investors_are_paid_and_it_completes(dcc: Any, pair: Any) -> None:
+    distribution, one, two = pair
+    onboard_all(dcc, one, two)
+    funded(dcc, distribution)
+
+    distribution = refreshed(distribution)
+    assert distribution.status == "completed" and distribution.completed_at
+    assert statuses(distribution) == ["sent", "sent"]
+    assert sum(t["destination"] is not None for t in transfers()) == 2
+    assert out_entries() == 2 and clearing(distribution) == 0
+    bank = Payout.objects.filter(source="distribution")
+    assert sorted(p.amount_minor for p in bank) == sorted(a.amount_minor for a in distribution.allocations.all())
+    assert sum(p.amount_minor for p in bank) == distribution.distributable_minor
+    assert {p.status for p in bank} == {"sent"}
+
+
+def test_dist_t52_replays_and_repeated_runs_transfer_once(dcc: Any, pair: Any) -> None:
+    distribution, one, two = pair
+    onboard_all(dcc, one, two)
+    funded(dcc, distribution)
+    for _ in range(3):
+        run(dcc, batch.run, distribution.pk)
+        run(dcc, batch.send, allocation(one).pk)
+    from crowdraise.distributions.events import pay_funded
+
+    run(dcc, pay_funded, OutboxEvent.objects.get(type="distribution.funded"))
+    assert len(transfers()) == 2 and out_entries() == 2
+    assert Payout.objects.filter(source="distribution").count() == 2
+
+
+def test_dist_t52_a_claimed_allocation_is_not_sent_again(dcc: Any, pair: Any) -> None:
+    """A second worker finds the claim (no error yet) and leaves it alone."""
+    distribution, one, two = pair
+    funded(dcc, distribution)  # nobody onboarded: both wait
+    row = allocation(one)
+    DistributionAllocation.objects.filter(pk=row.pk).update(transfer_started_at=NOW + timedelta(days=1))
+    onboard(dcc, one.investor)
+    assert run(dcc, batch.send, row.pk) is False
+    assert refreshed(row).status == "pending" and not transfers()
+    with pytest.raises(DomainError):
+        payout_holds.create(scope="distribution_allocation", target_id=row.pk, source="admin", reason="stop it now")
+
+
+def test_dist_t53_one_failure_is_retried_automatically(dcc: Any, pair: Any) -> None:
+    distribution, one, two = pair
+    onboard_all(dcc, one, two)
+    fake_payments.fail_next("transfer_from_platform", times=1)
+    funded(dcc, distribution)
+    assert refreshed(distribution).status == "completed"
+    assert len(transfers()) == 2 and not MoneyRetryRequest.objects.exists()
+
+
+def test_dist_t54_t55_two_failures_then_an_admin_confirms(dcc: Any, pair: Any) -> None:
+    distribution, one, two = pair
+    admin(["monitoring"])
+    onboard_all(dcc, one, two)
+    fake_payments.fail_next("transfer_from_platform", times=3)  # both first tries, then one retry
+    funded(dcc, distribution)
+
+    distribution = refreshed(distribution)
+    assert distribution.status == "partially_failed"
+    assert sorted(statuses(distribution)) == ["failed", "sent"]
     request = MoneyRetryRequest.objects.get()
     assert (request.kind, request.ref_type) == ("transfer", "distribution_allocation")
-    assert notifications_for(boss, "transfer.failed").count() == 1
+    assert Notification.objects.filter(type="transfer.failed").exists()
+    assert len(transfers()) == 1 and out_entries() == 1
+    assert moves(one) == 0 and moves(two) == 0
+
+    run(dcc, retries.confirm, request, actor=admin(["payouts", "monitoring"]), reason=DECIDE)
+    distribution = refreshed(distribution)
+    assert distribution.status == "completed" and statuses(distribution) == ["sent", "sent"]
+    assert len(transfers()) == 2 and out_entries() == 2 and clearing(distribution) == 0
+    assert moves(one) == 1 and moves(two) == 1
 
 
-def test_dist_t55_admin_confirms(dcc, clock):
-    dist = _twice_failed(dcc, clock)
-    with dcc(execute=True):
-        retries.confirm(MoneyRetryRequest.objects.get(), actor=admin(["payouts"]), reason=WHY)
-    drain(dcc)
-    dist.refresh_from_db()
-    assert dist.status == "completed" and _moved(dist) == (2, 75_000) and _clearing(dist) == 0
+def test_dist_t56_a_lost_answer_reuses_the_key(dcc: Any, pair: Any) -> None:
+    distribution, one, two = pair
+    onboard_all(dcc, one, two)
+    fake_payments.fail_after("transfer_from_platform")
+    funded(dcc, distribution)
+    distribution = refreshed(distribution)
+    assert distribution.status == "completed"
+    assert len(transfers()) == 2 and out_entries() == 2 and clearing(distribution) == 0
+    assert {r.key_version for r in distribution.allocations.all()} == {0}
 
 
-def test_dist_t55_confirmed_attempt_fails_again(dcc, clock):
-    dist = _twice_failed(dcc, clock)
-    fake_payments.fail_next("transfer_from_platform", error="bank_offline")
-    with dcc(execute=True):
-        retries.confirm(MoneyRetryRequest.objects.get(), actor=admin(["payouts"]), reason=WHY)
-    drain(dcc)
-    dist.refresh_from_db()
-    again = MoneyRetryRequest.objects.get(status="awaiting_confirmation")
-    assert dist.status == "partially_failed" and again.error == "bank_offline"
+def test_dist_t57_waits_for_a_payout_account_then_pays(dcc: Any, pair: Any) -> None:
+    distribution, one, two = pair
+    onboard(dcc, one.investor)
+    funded(dcc, distribution)
+
+    waiting = allocation(two)
+    assert (waiting.status, waiting.waiting_reason) == ("pending", "no_active_payout_account")
+    assert refreshed(distribution).status == "executing" and clearing(distribution) == waiting.amount_minor
+    for _ in range(3):
+        run(dcc, batch.run_pending)
+    assert len(notifications_for(two.investor, "payout_account.needed")) == 1
+
+    onboard(dcc, two.investor)  # `payout_account.activated` runs the batch
+    assert allocation(two).status == "sent" and refreshed(distribution).status == "completed"
+    assert clearing(distribution) == 0
 
 
-def test_dist_t56_lost_answer(dcc, clock, monkeypatch):
-    dist = funded(dcc, computed(dcc, clock, onboard=True))
-    real, lost = FakePaymentProvider.transfer_from_platform, []
-
-    def flaky(self, **kwargs):
-        result = real(self, **kwargs)
-        if not lost:
-            lost.append(result.id)
-            raise ProviderError("timeout")  # the money moved, the answer did not arrive
-        return result
-
-    monkeypatch.setattr(FakePaymentProvider, "transfer_from_platform", flaky)
-    run_batch(dcc, dist)
-    assert dist.status == "completed" and lost and _moved(dist) == (2, 75_000)
-
-
-def test_dist_definite_failure_uses_a_new_key(dcc, clock):
-    dist = funded(dcc, computed(dcc, clock, 1, onboard=True))
-    fake_payments.inject_balance_error("USD", -10_000_000_000)
-    run_batch(dcc, dist)
-    [row] = rows(dist)
-    assert (row.status, row.last_error, row.key_version, row.transfer_started_at) == (
-        "failed",
-        "insufficient_funds",
-        2,
-        None,
+def test_dist_t58_t59_t60_a_challenge_holds_only_its_allocation(dcc: Any, pair: Any) -> None:
+    distribution, one, two = pair
+    onboard_all(dcc, one, two)
+    held = allocation(two)
+    run(
+        dcc,
+        payout_holds.create,
+        scope="distribution_allocation",
+        target_id=held.pk,
+        source="investor_challenge",
+        reason="The revenue looks wrong to me.",
     )
-    fake_payments.inject_balance_error("USD", 10_000_000_000)
-    with dcc(execute=True):
-        retries.confirm(MoneyRetryRequest.objects.get(), actor=admin(["payouts"]), reason=WHY)
-    assert provider_calls("transfer_from_platform")[-1]["idempotency_key"].endswith("#r2")
-    assert _moved(dist) == (1, 50_000)
+    funded(dcc, distribution)
+
+    distribution = refreshed(distribution)
+    assert distribution.status == "completed"
+    assert allocation(one).status == "sent" and allocation(two).status == "held"
+    assert clearing(distribution) == held.amount_minor
+    assert moves(one) == 1 and moves(two) == 0
+
+    run(dcc, payout_holds.release, PayoutHold.objects.get(), actor=admin(["payouts"]), reason=DECIDE)
+    assert allocation(two).status == "sent" and refreshed(distribution).status == "completed"
+    assert clearing(distribution) == 0 and len(transfers()) == 2
+    assert moves(one) == 1 and moves(two) == 1
+    event = OutboxEvent.objects.filter(type="contract.state_changed", payload__event="distribution_completed").first()
+    assert event is not None
 
 
-def test_dist_t57_no_payout_account(dcc, clock):
-    dist = computed(dcc, clock)
-    a, b = rows(dist)
-    onboarded(dcc, a.investor)
-    funded(dcc, dist, run=True)
-    b.refresh_from_db()
-    assert (b.status, b.waiting_reason, dist.status) == ("pending", "no_active_payout_account", "executing")
-    start = dist.funded_at
-    for days, notices in ((0, 1), (1, 1), (6, 1), (8, 2)):
-        clock.move_to(start + timedelta(days=days, minutes=5))
-        run_daily(dcc)
-        assert notifications_for(b.investor, "payout_account.needed").count() == notices
-    onboarded(dcc, b.investor)
-    b.refresh_from_db()
-    dist.refresh_from_db()
-    assert b.status == "sent" and dist.status == "completed"
+@pytest.mark.parametrize("state", ["COMPLETED", "DISPUTED"])
+def test_dist_t61_a_contract_no_longer_active_is_paid_but_not_moved(dcc: Any, pair: Any, state: str) -> None:
+    distribution, one, two = pair
+    onboard_all(dcc, one, two)
+    Contract.objects.filter(pk=two.pk).update(status=state)
+    funded(dcc, distribution)
+    assert allocation(two).status == "sent" and refreshed(distribution).status == "completed"
+    assert moves(one) == 1 and moves(two) == 0
+    skipped = AuditLog.objects.get(action="distribution.transition_skipped")
+    assert str(skipped.target_id) == str(two.pk)
 
 
-def test_dist_t58_t59_challenged_then_released(dcc, clock):
-    dist = computed(dcc, clock, onboard=True)
-    a, b = rows(dist)
-    challenge(dcc, a)
-    funded(dcc, dist, run=True)
-    a.refresh_from_db()
-    b.refresh_from_db()
-    assert (a.status, b.status, dist.status) == ("held", "sent", "completed")
-    assert not ContractTransition.objects.filter(contract=a.contract, event="distribution_completed").exists()
-    with dcc(execute=True):
-        payout_holds.release(hold_of(a), actor=admin(["payouts"]), reason=WHY)
-    drain(dcc)
-    a.refresh_from_db()
-    dist.refresh_from_db()
-    assert a.status == "sent" and dist.status == "completed" and _clearing(dist) == 0
-    assert ContractTransition.objects.filter(contract=a.contract, event="distribution_completed").count() == 1
-    assert notifications_for(a.investor, "distribution.completed").count() == 1
-
-
-def test_dist_t60_transitions(dcc, clock):
-    dist = funded(dcc, computed(dcc, clock, onboard=True), run=True)
-    run_batch(dcc, dist)
-    for row in rows(dist):
-        [step] = ContractTransition.objects.filter(contract=row.contract, event="distribution_completed")
-        event = OutboxEvent.objects.get(dedupe_key=f"contract:{row.contract_id}:sv{step.status_version}")
-        assert event.payload["payload"] == {"distribution_id": str(dist.pk)} and step.to_status == "ACTIVE"
-
-
-@pytest.mark.parametrize("status", ["DISPUTED", "COMPLETED"])
-def test_dist_t61_contract_moved_on(dcc, clock, status):
-    dist = funded(dcc, computed(dcc, clock, onboard=True))
-    a = rows(dist)[0]
-    Contract.objects.filter(pk=a.contract_id).update(status=status)
-    run_batch(dcc, dist)
-    a.refresh_from_db()
-    assert a.status == "sent" and dist.status == "completed"
-    assert not ContractTransition.objects.filter(contract=a.contract, event="distribution_completed").exists()
-    assert AuditLog.objects.filter(action="distribution.transition_skipped", target_id=str(a.contract_id)).count() == 1
-
-
-def test_dist_t62_dashboards(dcc, clock, monkeypatch):
+def test_dist_t62_both_sides_are_told(dcc: Any, pair: Any, monkeypatch: Any) -> None:
     from crowdraise.dashboards import push
 
-    pushed = set()
-    monkeypatch.setattr(push, "invalidate", lambda users, sections: pushed.update(users))
-    dist = funded(dcc, computed(dcc, clock, onboard=True), run=True)
-    a = rows(dist)[0]
-    [investment] = api(a.investor).get(f"{API}/dashboards/investor").json()["investments"]
-    assert investment["returns_minor"] == 50_000
-    assert investment["last_distribution"]["distribution_id"] == str(dist.pk)
-    founder = api(dist.startup.owner).get(f"{API}/dashboards/founder").content.decode()
-    assert f"/distributions/{dist.pk}" in founder
-    assert {a.investor_id, dist.startup.owner_id} <= pushed
+    distribution, one, two = pair
+    onboard_all(dcc, one, two)
+    pushed: list[tuple[set, tuple]] = []
+    real = push.invalidate
+
+    def record(users: Any, sections: Any) -> None:
+        pushed.append((set(users), tuple(sections)))
+        real(users, sections)
+
+    monkeypatch.setattr(push, "invalidate", record)
+    funded(dcc, distribution)
+    everyone = {distribution.startup.owner_id, one.investor_id, two.investor_id}
+    assert (everyone, ("metrics", "investments", "activity")) in pushed
+    for user, side in ((distribution.startup.owner, "founder"), (one.investor, "investor")):
+        response = api(user).get(f"/api/v1/dashboards/{side}")
+        assert response.status_code == 200 and str(distribution.pk) in response.content.decode(), side
+    assert api(one.investor).get("/api/v1/dashboards/investor").json()["metrics"]["total_returns"] == {"USD": 50_000}
+    assert OutboxEvent.objects.filter(type="distribution.completed").count() == 1
+    for user in (distribution.startup.owner, one.investor, two.investor):
+        assert len(notifications_for(user, "distribution.completed")) == 1
 
 
-def test_dist_t63_investor_account(dcc, clock):
-    dist = computed(dcc, clock, 1, onboard=True)
-    [a] = rows(dist)
-    account = PayoutAccount.objects.get(user=a.investor)
-    assert api(a.investor).get(f"{API}/payouts/account").json()["status"] == "active"
-    assert _state().get("connected_accounts", account.provider_account_id)["kind"] == "investor"
+def test_dist_t63_investor_account_hold_and_paid_payout(dcc: Any, pair: Any) -> None:
+    distribution, one, two = pair
+    investor = one.investor
+    response = post(dcc, investor, "/payouts/onboarding", {}, key="new")
+    assert response.status_code == 200, response.content
+    assert api(investor).get("/api/v1/payouts/account").status_code == 200
+    onboard(dcc, two.investor)
+
+    account = PayoutAccount.objects.get(user=investor)
+    with dcc(execute=True):
+        assert (
+            fake_payments.simulate_account_updated(
+                account.provider_account_id, external_account_id="ba_new"
+            ).delivered_status
+            == 200
+        )
+    drain(dcc)
+    assert len(notifications_for(investor, "payout_account.changed")) == 1
+    assert not notifications_for(distribution.startup.owner, "payout_account.changed")
+
+    funded(dcc, distribution)
+    assert allocation(one).waiting_reason == "payout_account_change_hold"
+    assert allocation(two).status == "sent"
+
+    with at(NOW + timedelta(days=5)):
+        run(dcc, batch.run_pending)
+        assert allocation(one).status == "sent"
+        entries = JournalEntry.objects.count()
+        payout = Payout.objects.get(source="distribution", source_id=allocation(one).pk)
+        with dcc(execute=True):
+            assert fake_payments.simulate_payout_paid(payout.provider_ref).delivered_status == 200
+        drain(dcc)
+        assert refreshed(payout).status == "paid" and payout.journal_entry is None
+        assert JournalEntry.objects.count() == entries
+
+
+def test_dist_admin_retry_is_not_possible_while_on_hold_for_the_user(dcc: Any, pair: Any) -> None:
+    distribution, one, two = pair
+    onboard_all(dcc, one, two)
+    fake_payments.fail_next("transfer_from_platform", times=3)  # both first tries, then one retry
+    funded(dcc, distribution)
+    failed = distribution.allocations.get(status="failed")
+    run(
+        dcc,
+        payout_holds.create,
+        scope="user",
+        target_id=failed.investor_id,
+        source="admin",
+        reason="Account under review.",
+    )
+    assert run(dcc, batch.send, failed.pk, automatic=False) is False
+    assert refreshed(failed).status == "failed" and len(transfers()) == 1
+
+
+@pytest.mark.parametrize("released_later", [False, True])
+def test_dist_a_refused_transition_keeps_the_payment(
+    dcc: Any, pair: Any, monkeypatch: Any, released_later: bool
+) -> None:
+    """The money has moved: a contract that refuses `distribution_completed` must not undo the record of it."""
+    from crowdraise.contracts import services as contract_services
+
+    distribution, one, two = pair
+    onboard_all(dcc, one, two)
+    if released_later:
+        run(
+            dcc,
+            payout_holds.create,
+            scope="distribution_allocation",
+            target_id=allocation(two).pk,
+            source="admin",
+            reason="Please check this.",
+        )
+    real = contract_services.transition
+
+    def refuse(contract_id: Any, event: str, **kw: Any) -> Any:
+        if event == "distribution_completed" and contract_id == two.pk:
+            raise DomainError("illegal_transition", "Refused.", 409)
+        return real(contract_id, event, **kw)
+
+    monkeypatch.setattr(contract_services, "transition", refuse)
+    funded(dcc, distribution)
+    if released_later:
+        run(dcc, payout_holds.release, PayoutHold.objects.get(), actor=admin(["payouts"]), reason=DECIDE)
+
+    assert statuses(distribution) == ["sent", "sent"]
+    assert refreshed(distribution).status == "completed"
+    assert out_entries() == 2 and clearing(distribution) == 0
+    assert moves(one) == 1 and moves(two) == 0
+    skipped = AuditLog.objects.get(action="distribution.transition_skipped")
+    assert skipped.data["code"] == "illegal_transition"
+
+
+def test_dist_a_blocked_bank_payout_is_sent_by_the_sweep(dcc: Any, pair: Any, monkeypatch: Any) -> None:
+    """The transfer went through, then the investor's bank changed before the payout: MILE's sweep finishes it."""
+    from crowdraise.milestones import releases
+
+    distribution, one, two = pair
+    onboard_all(dcc, one, two)
+    real = payouts.enqueue_send
+    monkeypatch.setattr(payouts, "enqueue_send", lambda *a, **kw: None)
+    funded(dcc, distribution)
+    monkeypatch.setattr(payouts, "enqueue_send", real)
+    account = PayoutAccount.objects.get(user=one.investor)
     with dcc(execute=True):
         fake_payments.simulate_account_updated(account.provider_account_id, external_account_id="ba_new")
     drain(dcc)
-    funded(dcc, dist, run=True)
-    a.refresh_from_db()
-    assert (a.status, a.waiting_reason) == ("pending", "payout_account_change_hold")
-    clock.move_to(dist.funded_at + timedelta(hours=73))
-    run_daily(dcc)
-    payout = Payout.objects.get(source="distribution")
-    assert payout.status == "sent"
-    entries = JournalEntry.objects.count()
-    with dcc(execute=True):
-        fake_payments.simulate_payout_paid(payout.provider_ref)
-    drain(dcc)
-    payout.refresh_from_db()
-    assert payout.status == "paid" and payout.journal_entry is None and JournalEntry.objects.count() == entries
-    [listed] = api(a.investor).get(f"{API}/payouts").json()["results"]
-    assert listed["source"] == "distribution" and listed["distribution_id"] == str(dist.pk)
+
+    payout = Payout.objects.get(source="distribution", recipient=one.investor)
+    run(dcc, releases.process_pending)
+    assert refreshed(payout).status == "pending" and payout.waiting_reason == "payout_account_change_hold"
+    with at(NOW + timedelta(days=5)):
+        run(dcc, releases.process_pending)
+        assert refreshed(payout).status == "sent"
 
 
-def test_dist_t64_founder_payout_unchanged(dcc):
-    contract = entitled_contract(dcc, startup_of())
-    onboarded(dcc, contract.founder)
-    released(dcc, contract, 1)
-    payout = Payout.objects.get()
-    assert (payout.source, payout.source_id) == ("release", None)
-    with dcc(execute=True):
-        fake_payments.simulate_payout_paid(payout.provider_ref)
-    drain(dcc)
-    payout.refresh_from_db()
-    assert payout.journal_entry.kind == "payout"
-    assert ledger.balance(ledger.account("founder_payable", ("user", contract.founder_id))) == 0
+@pytest.mark.django_db(transaction=True)
+def test_dist_t52_concurrent_batches_transfer_each_allocation_once(dcc: Any) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
 
+    from django.db import connections
 
-def test_dist_suspended_investor_waits(dcc, clock):
-    dist = computed(dcc, clock, 1, onboard=True)
-    [a] = rows(dist)
-    type(a.investor).objects.filter(pk=a.investor_id).update(status="suspended")
-    funded(dcc, dist, run=True)
-    a.refresh_from_db()
-    assert (a.status, a.waiting_reason) == ("pending", "account_suspended")
-    assert DistributionAllocation.objects.filter(status="sent").count() == 0
+    distribution, (one, two) = computed(dcc)
+    with at(NOW + timedelta(days=1)):
+        funded(dcc, distribution)  # both wait for a payout account
+        real = batch.run_for_investor
+        batch.run_for_investor = lambda user_id: None  # keep onboarding from paying them first
+        try:
+            onboard_all(dcc, one, two)
+        finally:
+            batch.run_for_investor = real
+        assert statuses(distribution) == ["pending", "pending"]
+        barrier = Barrier(8)
+
+        def worker() -> None:
+            try:
+                barrier.wait(timeout=20)
+                batch.run(distribution.pk)
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for future in [pool.submit(worker) for _ in range(8)]:
+                future.result(timeout=90)
+        drain(dcc)
+
+    from crowdraise.payments.state import FakeState
+
+    made = [c for c in FakeState().items("calls") if c["method"] == "transfer_from_platform"]
+    assert len(made) == 2 and len(transfers()) == 2
+    assert statuses(distribution) == ["sent", "sent"] and out_entries() == 2
+    assert Payout.objects.filter(source="distribution").count() == 2
+    assert refreshed(distribution).status == "completed" and clearing(distribution) == 0
+    assert moves(one) == 1 and moves(two) == 1

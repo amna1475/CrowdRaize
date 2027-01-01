@@ -17,7 +17,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Max
 from django.utils import timezone
 
-from crowdraise.accounts.models import User
+from crowdraise.accounts.models import Role, User
 from crowdraise.audit import services as audit
 from crowdraise.contracts import constants as cc
 from crowdraise.contracts.models import Contract
@@ -103,6 +103,16 @@ def record_change(
 
 
 def _tell_investors(change: PayoutAccountChange, founder: User, hold_until: datetime | None) -> list[str]:
+    if founder.role == Role.INVESTOR:  # DIST-F06: an investor's own bank change concerns only that investor
+        notify(
+            founder.pk,
+            "payout_account.changed",
+            body="Your payout bank account was changed. Contact support if you did not expect this.",
+            payload={"change_id": str(change.pk), "hold_until": hold_until.isoformat() if hold_until else None},
+            path=c.PAYOUT_SETTINGS_PATH,
+            dedupe_key=f"payout_account.changed:{change.pk}:{founder.pk}",
+        )
+        return []
     contracts = Contract.objects.filter(founder=founder, status__in=cc.COMMITTED).select_related("startup")
     told: dict[UUID, str] = {}
     for contract in contracts.order_by("created_at"):

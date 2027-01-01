@@ -38,6 +38,7 @@ Create the tamper-evident audit log that records every important action on the p
    - `data` stored = `redact(data)` merged with `{"before": redact(before), "after": redact(after), "reason": reason}` when any of these is given. Admin actions (later) always pass before/after/reason (REL-6).
    - **PII guard** (public helper `crowdraise.audit.pii.assert_no_pii(obj) -> None`, reused by PLAT-F07 for event payloads): before hashing, scan the final `data` recursively; reject with `ValueError("audit data contains personal data at <path>")` any string value matching an email regex, or any key named `email`, `full_name`, `name`, `first_name`, `last_name`, `phone`, `address`, `ssn`, `ein`, `tin`, `id_number`, `account_number`, `routing_number`, `iban`. Callers pass ids or hashes instead.
    - Must be called inside the caller's transaction (`transaction.atomic` is entered if not already; uses `pg_advisory_xact_lock(<constant AUDIT_LOCK_ID>)` so appends are serialized and `seq` is gapless).
+   - Changed 2026-12-30: `record` checks the entry at once, but the lock and the insert run just before COMMIT (database backend `crowdraise.audit.db`), so the audit lock is always the last lock of a transaction and cannot deadlock. The returned row has no `seq`, `ts` or `hash` before that.
    - `seq = last_seq + 1` (1 for the first); `prev_hash` = previous `hash` or `"0"*64` for the first.
    - `hash = HMAC-SHA256(AUDIT_HMAC_KEY, prev_hash_bytes + canonical_json(entry))` hex, where `entry = {"seq","ts" (ISO-8601 UTC with microseconds),"actor_id","actor_role","action","target_type","target_id","data"}` and `canonical_json` sorts keys, compact separators, UTF-8, `ensure_ascii=False`.
    - `AUDIT_HMAC_KEY` env var (base64, ≥32 bytes decoded); missing → `ImproperlyConfigured` at startup. Add to `.env.example`.
@@ -185,7 +186,7 @@ erDiagram
 - Measured on this dev machine (local Postgres): **~1,250 appends/s with one commit per append** (500 appends), ~1,100/s inside one transaction; **verifying 100,000 rows took 1.3 s**. (Scratch measurements, not kept as tests.)
 
 ### Notes for the next engineer
-- Call `record()` inside the transaction of the change it describes; the advisory lock is held until that transaction ends, so keep it short and call it last.
+- Call `record()` inside the transaction of the change it describes; it may be called at any point, because the entry is appended just before COMMIT (changed 2026-12-30).
 - Never put names, emails, phone numbers or addresses in `data`; pass ids. Keys like `name` and `address` are rejected at any depth.
 - `transaction=True` tests: Django empties tables with TRUNCATE, which the trigger refuses even on an empty table. `crowdraise/conftest.py` leaves `audit_auditlog` out of the flush and deletes its rows with triggers off. New test suites outside `crowdraise/` need the same.
 - Changing or losing `AUDIT_HMAC_KEY` makes all existing entries fail verification. There is no key rotation yet.

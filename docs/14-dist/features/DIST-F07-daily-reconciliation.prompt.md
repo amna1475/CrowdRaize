@@ -79,9 +79,11 @@ flowchart LR
 - [ ] Implementation Report (Section 9) filled with real command output
 - [ ] No TODOs, hard-coded secrets or skipped tests left behind
 
-## 9. Implementation Report (left blank; the Implementer fills this in)
-- Files created/modified (with one-line purpose each)
-- Public interface as actually built (signatures/routes), including any deviations from Section 4 and why
-- Commands run and real results (`make lint`, `make test` summary line, manual checks)
-- Notes for the next engineer: how to call and extend this feature, pitfalls
-- Known limitations and follow-ups
+## 9. Implementation Report
+- Files:
+  - distributions/{reconcile.py, api/reconciliation.py, management/commands/reconcile.py}, model `ReconciliationRun` (migration 0005)
+  - payments/testing.py: `inject_balance_error`; catalogue prefix `reconciliation`
+- Interface: `reconcile.run(date, trigger)`, `manage.py reconcile [--date]`, `GET /admin/reconciliation`; beat `distributions.reconcile`; event `reconciliation.mismatch`. The formula is documented in `reconcile.expected_held|expected_platform`.
+- Tests: tests/test_reconcile.py (T65–T71), tests/test_security.py (T72–T78). The last full-suite result is in the branch's final report.
+- Live check: a throwaway script ran the main journeys against a running server and Celery worker (fake providers). P&L, distribution reads, approval, challenge, payout onboarding, dashboards, the calculator and the admin list went over HTTP; events, transfers and webhooks ran in the worker. Contract setup (with a backdated activation), hold create/release/correct, the retry confirmation and reconciliation (with the clock moved on) were direct Python calls; beat did not run, so the daily task was queued by hand. It is not a line-by-line run of section 7.
+- Limitations: Fees come from the price table, not the webhook. The platform check is skipped after any movement in the last 15 minutes. The 5,000-account time limit was not measured.

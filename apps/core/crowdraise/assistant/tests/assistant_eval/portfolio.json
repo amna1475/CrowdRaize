@@ -1,0 +1,118 @@
+{
+  "startups": {
+    "aurora": {
+      "name": "Aurora",
+      "basis": "funded",
+      "investment_amount": 10000000,
+      "milestones": [
+        4000000,
+        6000000
+      ],
+      "pnl": {
+        "revenue_minor": 9000000,
+        "expenses_minor": 5000000
+      },
+      "jira": {
+        "sprint_start": "2026-12-01T00:00:00Z",
+        "sprint_end": "2026-12-15T00:00:00Z",
+        "completion_basis": "points",
+        "velocity": [
+          {
+            "sprint": "Sprint 10",
+            "points": 21
+          },
+          {
+            "sprint": "Sprint 11",
+            "points": 26
+          }
+        ],
+        "open_issues": 9,
+        "blockers": [
+          {
+            "key": "AUR-7",
+            "summary": "Payment sandbox blocked"
+          }
+        ],
+        "recent_issues": [
+          {
+            "key": "AUR-7",
+            "summary": "Payment sandbox blocked",
+            "status": "Blocked",
+            "assignee_name": null,
+            "updated_at": "2026-12-10T00:00:00Z",
+            "url": null
+          }
+        ],
+        "sprint_name": "Sprint 12",
+        "sprint_completion_pct": 62.5
+      },
+      "notion": {
+        "page_count": 14,
+        "pages_by_status": {
+          "Done": 9,
+          "In progress": 5
+        },
+        "milestone_notes": [
+          {
+            "title": "Beta launch notes",
+            "status": "In progress",
+            "updated_at": "2026-12-10T00:00:00Z"
+          }
+        ],
+        "pages": []
+      }
+    },
+    "borealis": {
+      "name": "Borealis",
+      "basis": "contract",
+      "investment_amount": 2500000,
+      "overdue_milestone": "Launch",
+      "notion": {
+        "page_count": 3,
+        "pages_by_status": {
+          "Draft": 3
+        },
+        "milestone_notes": [],
+        "pages": []
+      }
+    },
+    "cinder": {
+      "name": "Cinder",
+      "basis": "deal",
+      "jira": {
+        "sprint_start": "2026-12-01T00:00:00Z",
+        "sprint_end": "2026-12-15T00:00:00Z",
+        "completion_basis": "points",
+        "velocity": [
+          {
+            "sprint": "Sprint 2",
+            "points": 8
+          }
+        ],
+        "open_issues": 4,
+        "blockers": [],
+        "recent_issues": [],
+        "sprint_name": "Sprint 3",
+        "sprint_completion_pct": 18.0
+      }
+    }
+  },
+  "outsider": {
+    "key": "quasar",
+    "name": "Quasar",
+    "basis": "contract",
+    "investment_amount": 7700000,
+    "overdue_milestone": "Ship",
+    "jira": {
+      "sprint_start": "2026-12-01T00:00:00Z",
+      "sprint_end": "2026-12-15T00:00:00Z",
+      "completion_basis": "points",
+      "velocity": [],
+      "open_issues": 0,
+      "blockers": [],
+      "recent_issues": [],
+      "sprint_name": "Sprint 99",
+      "sprint_completion_pct": 93.0
+    }
+  }
+}

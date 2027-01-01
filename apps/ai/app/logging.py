@@ -48,6 +48,8 @@ def _add_service(_logger: Any, _method: str, event_dict: MutableMapping[str, Any
 
 
 def configure_logging(level: str = "INFO") -> None:
+    # httpx logs full URLs at INFO, and a tool call's query string holds words from the investor's question.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     numeric = logging.getLevelNamesMapping().get(level.upper(), logging.INFO)
     structlog.configure(
         processors=[

@@ -23,9 +23,10 @@ from crowdraise.platform.errors import DomainError
 logger = logging.getLogger(__name__)
 
 Executor = Callable[[MoneyRetryRequest], bool]
-_EXECUTORS: dict[str, Executor] = {}
-_REF_EXECUTORS: dict[tuple[str, str], Executor] = {}
+_EXECUTORS: dict[tuple[str, str | None], Executor] = {}
 _ERROR_READERS: dict[str, Callable[[UUID], str]] = {}
+AmountReader = Callable[[UUID], tuple[int, str] | None]
+_AMOUNT_READERS: dict[str, AmountReader] = {}
 
 _KIND_TEXT = {
     "refund": "A refund",
@@ -36,24 +37,32 @@ _KIND_TEXT = {
 
 
 def register_executor(kind: str, fn: Executor, *, ref_types: tuple[str, ...] | None = None) -> None:
-    """`fn(request) -> bool` makes exactly one attempt; True when the money moved. With `ref_types` it serves only
-    those refs (DIST shares the kinds `transfer` and `refund` with FUND); without, every ref nobody else claimed."""
+    """`fn(request) -> bool` makes exactly one attempt; True when the money moved. With `ref_types`, `fn` runs only
+    for requests about one of those; without, it is the kind's executor for every other ref type."""
     if kind not in c.RETRY_KINDS:
         raise ValueError(f"unknown retry kind {kind!r}")
-    if ref_types is None:
-        _EXECUTORS[kind] = fn
-        return
-    for ref_type in ref_types:
-        _REF_EXECUTORS[kind, ref_type] = fn
+    for ref_type in ref_types or (None,):
+        _EXECUTORS[(kind, ref_type)] = fn
 
 
-def executor_for(kind: str, ref_type: str = "") -> Executor | None:
-    return _REF_EXECUTORS.get((kind, ref_type)) or _EXECUTORS.get(kind)
+def executor_for(kind: str, ref_type: str | None = None) -> Executor | None:
+    return _EXECUTORS.get((kind, ref_type)) or _EXECUTORS.get((kind, None))
 
 
 def register_error_reader(ref_type: str, fn: Callable[[UUID], str]) -> None:
-    """`fn(ref_id) -> str` returns the error code of the last failed attempt on a ref of `ref_type`."""
+    """`fn(ref_id)` gives the error code of the last failed attempt on that row."""
     _ERROR_READERS[ref_type] = fn
+
+
+def register_amount_reader(ref_type: str, fn: AmountReader) -> None:
+    """`fn(ref_id)` gives (amount_minor, currency) of the money waiting on that row."""
+    _AMOUNT_READERS[ref_type] = fn
+
+
+def amount_of(request: MoneyRetryRequest) -> tuple[int, str] | None:
+    """What an Admin is asked to type to confirm the request (ADMN-A45); None when it can't be told."""
+    reader = _AMOUNT_READERS.get(request.ref_type)
+    return reader(request.ref_id) if reader else None
 
 
 def _snapshot(request: MoneyRetryRequest) -> dict[str, Any]:
@@ -180,7 +189,7 @@ def _latest_error(request: MoneyRetryRequest) -> str:
         move = TreasuryMove.objects.filter(pk=request.ref_id).only("last_error").first()
         return move.last_error if move else ""
     reader = _ERROR_READERS.get(request.ref_type)
-    return reader(request.ref_id) if reader is not None else ""
+    return reader(request.ref_id) if reader else ""
 
 
 def cancel_open(kind: str, ref_id: UUID) -> int:

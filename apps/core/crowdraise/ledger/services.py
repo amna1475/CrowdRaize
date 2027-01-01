@@ -216,6 +216,10 @@ def entries_for(ref_type: str, ref_id: UUID) -> QuerySet[JournalEntry]:
     )
 
 
+def entries_for_keys(idempotency_keys: Sequence[str]) -> list[JournalEntry]:
+    return list(JournalEntry.objects.filter(idempotency_key__in=list(idempotency_keys)).order_by("created_at", "id"))
+
+
 def entries_for_contract(contract_id: UUID) -> QuerySet[JournalEntry]:
     return (
         JournalEntry.objects.filter(contract_id=contract_id).prefetch_related("postings").order_by("created_at", "id")

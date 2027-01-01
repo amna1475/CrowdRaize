@@ -80,9 +80,31 @@ sequenceDiagram
 - [ ] Implementation Report (Section 9) filled with real command output
 - [ ] No TODOs, hard-coded secrets or skipped tests left behind
 
-## 9. Implementation Report (left blank; the Implementer fills this in)
-- Files created/modified (with one-line purpose each)
-- Public interface as actually built (signatures/routes), including any deviations from Section 4 and why
-- Commands run and real results (`make lint`, `make test` summary line, manual checks)
-- Notes for the next engineer: how to call and extend this feature, pitfalls
-- Known limitations and follow-ups
+## 9. Implementation Report
+
+**Files** (in `apps/core/crowdraise/marketplace/`)
+- `review.py` (new): the queue, `decide`, `counts`, the seller's message and the image rule for reviewers.
+- `migrations/0003_agentlisting_submitted_at.py` (new). `services.py`: `submit_listing` sets it; the file checks moved into `check_files`, which approval reuses.
+- `api/`: `admin_marketplace_listings`, `admin_marketplace_listing_detail`, `admin_marketplace_listing_decision`.
+- `tests/test_review.py` (new). `tests/support.py`: `publish()` now goes through the real submit and approve.
+
+**Interface:** see "MKT-F02 as built" in `architecture/mkt-module.md`.
+
+**Choices the feature file leaves open**
+- "Oldest first" is by last submission, so a new field `submitted_at` was needed. By creation date, a resubmitted old listing would jump the queue.
+- The decision accepts the `version` the Admin looked at. When it is sent, a listing that changed since is 409 `version_conflict`.
+- Approving a listing whose files are missing or not clean is 409 `file_not_available`; an inactive seller is 409 `seller_not_active`. The Admin can still reject.
+- A reason with an email address is refused, because the audit log takes no personal data.
+- The notification does not contain the reason; the seller reads it on the listing.
+
+**Deviation:** T10 to T14 are written now, as for F01.
+
+**Checks**
+- 139 marketplace tests pass, 32 of them for F02. Ruff is clean, `makemigrations --check` finds nothing, and mypy has no errors in this module (5 older ones elsewhere).
+- Live server with real tokens: every step of the manual check in this file gave the expected result.
+- Full Core suite: 1,628 passed, 14 failed. Four were a mistake in `test_review.py`, since fixed. `test_plat_f20_cached_read_is_fast` is a timing test and passed when run again. The other nine also failed in the F01 run. The whole suite was not run again after the test fix.
+
+**Follow-ups**
+- **Owner decision:** suspend needs `published`, as specified. While an edit is waiting for review or was rejected, the old version is on sale but can't be suspended. The Admin has to approve the edit first, so a seller can delay a suspension by submitting an edit. The same gap stops the seller from unpublishing (see F01).
+- F03 must leave out `review_reason`, and may use `published_version` only when the status is not `suspended`.
+- The admin detail holds the system prompt: MKT-F12 should show it to reviewers only.

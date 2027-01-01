@@ -79,11 +79,19 @@ class GraphState:
     failed: bool = False
 
 
-def _names_other_startup(question: str, names: list[str]) -> bool:
+def _mentions(text: str, name: str) -> list[tuple[int, int]]:
+    """Where `name` appears as a whole word, in any case."""
+    return [m.span() for m in re.finditer(rf"(?<!\w){re.escape(name.strip())}(?!\w)", text, re.IGNORECASE)]
+
+
+def _names_other_startup(question: str, names: list[str], own_name: str) -> bool:
+    """A mention that is only part of this startup's own name ("Acme" in "Acme Pay") does not count."""
+    own = _mentions(question, own_name)
     return any(
-        re.search(rf"(?<!\w){re.escape(name.strip())}(?!\w)", question, re.IGNORECASE)
+        not any(first <= start and end <= last for first, last in own)
         for name in names
         if len(name.strip()) >= 3
+        for start, end in _mentions(question, name)
     )
 
 
@@ -100,7 +108,7 @@ def build(body: AnswerRequest, ctx: RequestContext, gateway: Gateway, store: Vec
     def guard(state: GraphState) -> dict[str, Any]:
         if state.mode != "investor_dd":
             return {}
-        if _names_other_startup(state.question, body.other_startup_names):
+        if _names_other_startup(state.question, body.other_startup_names, body.startup_name):
             _token(f"I can only answer about {body.startup_name}.")
             return {"refused": True}
         return {"advice_requested": li11.is_advice_request(state.question)}

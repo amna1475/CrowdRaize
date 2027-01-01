@@ -20,25 +20,20 @@ ID_TYPES = tuple(VerificationCase.IdType.values)
 
 @transaction.atomic
 def continue_to_workspace(user: User) -> None:
-    """Give founders who submitted under the previous flow the same access as new submissions."""
+    """Open the workspace of a founder whose latest case an admin approved. Submitting documents is not enough: until
+    the review ends the account stays `pending_verification` (module rules 3 and 8)."""
     case = VerificationCase.objects.select_for_update().filter(user=user).order_by("-attempt").first()
     current = User.objects.select_for_update().get(pk=user.pk)
-    ready = (
-        VerificationCase.Status.SUBMITTED,
-        VerificationCase.Status.AUTO_PASSED,
-        VerificationCase.Status.NEEDS_REVIEW,
-        VerificationCase.Status.APPROVED,
-    )
     if (
         current.role != Role.FOUNDER
         or current.status not in (UserStatus.PENDING_VERIFICATION, UserStatus.ACTIVE)
         or case is None
-        or case.status not in ready
+        or case.status != VerificationCase.Status.APPROVED
     ):
         raise DomainError(
             "workspace_not_ready", "Your workspace is not ready. Check your verification status and try again.", 409
         )
-    accounts.set_status(current, UserStatus.ACTIVE, actor=current, reason="continued after onboarding document submission")
+    accounts.set_status(current, UserStatus.ACTIVE, actor=current, reason="continued after identity approval")
 
 
 def _fields_error(
@@ -146,8 +141,6 @@ def submit(user: User, body: dict[str, Any]) -> tuple[VerificationCase, bool]:
         if user.status == UserStatus.REJECTED:
             accounts.set_status(user, UserStatus.PENDING_VERIFICATION, actor=user, reason="verification resubmitted")
         wizard.mark_step(user, "identity", "completed")
-        if user.status != UserStatus.ACTIVE:
-            accounts.set_status(user, UserStatus.ACTIVE, actor=user, reason="onboarding documents submitted")
         events.emit(
             "verification.submitted",
             {"case_id": str(case.pk), "user_id": str(user.pk), "attempt": case.attempt},
@@ -186,8 +179,6 @@ def _resubmit(user: User, case: VerificationCase, ids: dict[str, UUID], id_type:
     case.queued_at = None
     case.save()
     wizard.mark_step(user, "identity", "completed")
-    if user.status != UserStatus.ACTIVE:
-        accounts.set_status(user, UserStatus.ACTIVE, actor=user, reason="onboarding documents resubmitted")
     events.emit(
         "verification.resubmitted",
         {"case_id": str(case.pk), "user_id": str(user.pk)},

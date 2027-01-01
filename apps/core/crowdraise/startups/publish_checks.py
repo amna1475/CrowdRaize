@@ -1,5 +1,7 @@
 # ruff: noqa: E501
-"""Publish preconditions registry (PITCH-F08). F12 registers `flagged_reviewed`, F14 `issuer_complete`."""
+"""Publish preconditions registry (PITCH-F08). F12 registers `flagged_reviewed`.
+
+Issuer details (legal name, state, EIN) are optional and never block publishing (PITCH-F14)."""
 
 import inspect
 from collections.abc import Callable
@@ -76,13 +78,6 @@ register("artifacts_ready", _artifacts_ready)
 register("owner_active", _owner_active)
 
 
-def _issuer_complete(startup: Startup) -> list[str]:
-    from crowdraise.startups import issuer
-
-    return [] if issuer.issuer_complete(startup) else ["issuer_missing"]
-
-
-# Legal entity / EIN identity is optional and no longer blocks publishing.
 register("flagged_reviewed", _flagged_reviewed)
 
 __all__ = ["Any", "PublishRequest", "register", "run", "unregister"]

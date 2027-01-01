@@ -482,6 +482,10 @@ def retry_refund(request: Any) -> bool:
     return execute(request.ref_id, automatic=False)
 
 
+def retry_amount(refund_id: Any) -> tuple[int, str] | None:
+    return Refund.objects.filter(pk=refund_id).values_list("amount_minor", "currency").first()
+
+
 # --- unmatched payments ----------------------------------------------------------------------------------------------
 
 
@@ -543,12 +547,12 @@ def refund_unmatched(item: UnmatchedPayment, *, actor: Any, reason: str) -> Refu
 # --- processor confirmations -----------------------------------------------------------------------------------------
 
 
-# Refunds that belong to another module (DIST-A25): fn(event, record) -> its result, or None when it is not theirs.
 RefundOwner = Callable[[ProviderEvent, PaymentEvent], HandlerResult | None]
 _refund_owners: list[RefundOwner] = []
 
 
 def register_refund_owner(fn: RefundOwner) -> None:
+    """Another module that makes refunds: `fn` answers for its own provider refs and returns None for others."""
     if fn not in _refund_owners:
         _refund_owners.append(fn)
 
@@ -559,9 +563,8 @@ def handle_refund_event(event: ProviderEvent, record: PaymentEvent) -> HandlerRe
     refund = Refund.objects.filter(provider_ref=ref).first() if ref else None
     if refund is None:
         for owner in _refund_owners:
-            result = owner(event, record)
-            if result is not None:
-                return result
+            if (outcome := owner(event, record)) is not None:
+                return outcome
         return HandlerResult("ignored", False)
     cid, pid = refund.contract_id, refund.phase_id
     status = str(event.data.get("status") or event.type.split(".", 1)[-1])

@@ -21,7 +21,6 @@ from crowdraise.startups.tests.helpers import (
     api,
     code,
     complete_pitch,
-    details,
     founder,
     investor,
     new_startup,
@@ -86,11 +85,14 @@ def test_pitch_t90_ein_exposure(settings) -> None:  # type: ignore[no-untyped-de
 
 
 def test_pitch_t91_publish_gate(settings) -> None:  # type: ignore[no-untyped-def]
+    """Issuer details are optional: they never block publishing and can be saved afterwards."""
     _, c, sid = ready_startup(settings)
+    assert not issuer.issuer_complete(Startup.objects.get(pk=sid))
     r = c.post(f"{API}/startups/{sid}/publish", {}, format="json")
-    assert "issuer_missing" in details(r)["missing"]
-    c.patch(f"{API}/startups/{sid}/issuer", GOOD, format="json")
-    assert c.post(f"{API}/startups/{sid}/publish", {}, format="json").status_code == 200
+    assert r.status_code == 200 and r.json()["status"] == "published"
+    saved = c.patch(f"{API}/startups/{sid}/issuer", GOOD, format="json")
+    assert saved.status_code == 200 and saved.json()["issuer"]["ein_masked"] == "••-•••6789"
+    assert issuer.issuer_complete(Startup.objects.get(pk=sid))
 
 
 def test_pitch_t92_form_d_due() -> None:

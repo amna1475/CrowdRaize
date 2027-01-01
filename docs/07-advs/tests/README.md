@@ -235,10 +235,63 @@ Expected: step 1 lists five `indexed` records; step 2 streams the three events w
 - [ ] No test is skipped, xfailed or weakened; every fix to feature code is listed in Section 11.
 - [ ] `progress.md` shows the ADVS test README row ✅ with the test count per feature.
 
-## 11. Test report (left blank; the Implementer fills this in)
+## 11. Test report (2026-12-29)
 
-- Test files created, with the number of tests per feature and the IDs covered
-- Commands run and real results (`make test` summary line, `make rag-eval` table, smoke run output)
-- Defects found by the tests and the smallest fix applied, per feature
-- Deviations from the feature files or the architecture file
-- Known limitations and follow-ups
+**Files.** AI service, `apps/ai/tests/`: `advs.py` (shared setup), `test_embeddings.py`, `test_vectorstore.py`, `test_embed_endpoint.py`, `test_chunking.py`, `test_rag_index.py`, `test_scoring.py`, `test_retrieval.py`, `test_web_search.py`, `test_rag_answer.py`, `test_li11_guard.py`, `test_founder_mode.py`, `test_classify.py`, `test_rag_eval_meta.py`. Core, `crowdraise/advisory/tests/`: `helpers.py`, `conftest.py`, `test_embeddings_provider.py`, `test_indexing.py`, `test_sources.py`, `test_reindex_command.py`, `test_rag_answer_core.py`, `test_access.py`, `test_sessions_api.py`, `test_messages_sse.py`, `test_feasibility_api.py`, `test_privacy_sweep.py`; and `crowdraise/platform/tests/test_ai_call.py`.
+
+**Test functions per feature:** F01 18, F02 32, F03 46, F04 28, F05 17, F06 13, F07 10. Every ID is covered except **T133**, which needs a `.github/workflows/ci.yml` this repository does not have. T74 is `platform/tests/test_ai_gateway.py`, unedited.
+
+**Results:** AI service 344 passed (four tests were added with the indexing race fix). Core 1,594 passed, 5 failed; none of the five is an ADVS test and all five also fail on `main`: `test_pipeline_p06` (speed limit), `test_onbd_t51_document_viewing` (connection refused in the test container), `test_auth_t51` (speed limit), `test_poc_t51` (429 and 500 instead of 201 and 429, not investigated) and `test_pitch_t88` (no `ci.yml`).
+
+One AI suite run hung for about ten minutes and was stopped. Six later runs of the same code passed in under 50 seconds each, so the cause is unknown.
+
+**Defects found and fixed**
+
+| Test | Defect | Fix |
+|---|---|---|
+| T63 (F03) | An investor asking about "Acme Pay" was refused when another startup was called "Acme", or had the same name | `graphs/advisory.py`: a mention inside the startup's own name does not count |
+| T44 (F03) | Floating point rounded exact halves down (0.0025 gave 0.002), against the half-up rule | `rag/scoring.py` calculates in `Decimal` |
+| T96 (F04) | When a client left before reading anything, the AI stream stayed open until garbage collection | `MessageStream.close` closes it |
+| T100 (F04) | Token counts in `advisory.answered` were always `[REDACTED]`, because the log redaction hides keys containing "token" | Logged as `usage_in` and `usage_out` |
+| T102, T126 (F04, F06) | The documented error codes were missing from the OpenAPI schema, and the feasibility report had no example | `advisory/views.py` uses the ONBD `schema` helper; example added |
+
+**Deviations**
+- T33: a failing source makes 4 attempts (the first and 3 retries), as F02 specifies, not 3.
+- T38: tested in two halves, the dimension change in the AI service and the order of drop and index in Core.
+- T43: uses 3,000 seeded random lists, because `hypothesis` is not a dependency of the AI service.
+- T67 and T110: an answer model that fails before its first token gives a JSON error, and an open breaker also stops the answer model, so there only the fixed "not enough information" text can be delivered.
+- T97: checks that the lock is taken with a 120-second expiry and that a second message is refused while the first is open. It does not use two real threads or wait for Redis to expire the key.
+- T136: runs in the AI service, where the prompt can be inspected.
+
+**Not done:** a real model, a real embedding provider and Tavily.
+
+### Smoke run (2026-12-29)
+
+Section 9 was run twice in Docker. `make seed` does not create the published startup that Section 9 assumes, so one was made through the API with `PITCH_DEMO_FAKE_COMPLETE=true` (nine pitch steps, four documents, publish).
+
+- **Run A, as written** (`PROVIDER_LLM=fake`): Core uses its own `FakeAIClient` and never calls the AI service.
+- **Run B:** Core and the worker with `PROVIDER_LLM=real`, so they call the AI service and Chroma over HTTP; the AI service keeps its fake model, embeddings and web search.
+
+| Step | Run A | Run B |
+|---|---|---|
+| 1 Index | Five `indexed`, but nothing reached Chroma | Three of five got a 503 first, then `indexed` on the retry (fixed since, see below) |
+| 2 Question | Three events, route `kb`, fixed text "FAKE answer" | Three events, route `none`, confidence 0.633. A question in the documents' own words gave `kb`, 0.944, with citations |
+| 3 Advice request | **Fails:** "FAKE answer", no refusal | Starts with the LI-11 refusal |
+| 4 History | As expected | As expected |
+| 5 Founder in investor chat | 403 (the owner's advisor chat: 201) | Same |
+| 6 Feasibility | As expected; the PDF downloads | Same |
+| 7 `make rag-eval` | 60/60 | Does not depend on the stack |
+
+**Indexing race (fixed after the smoke run).** The sources of a new startup are indexed in parallel, and Chroma 0.6.3 does not handle parallel first writes to a collection: `get_or_create` is not atomic, so some writers got a 503. Under load Chroma could also stop answering until it was restarted. `app/vectorstore.py` now sends one write at a time (reads stay parallel), and a create refused because another process won uses that process's collection.
+
+Checked with five parallel writers per new collection against a real Chroma server, restarted before each group of runs:
+
+| Code | Result |
+|---|---|
+| Before | About one write in five refused; Chroma stopped answering in several runs |
+| Only handling the refused create | No refused writes, but Chroma still stopped answering in several runs |
+| One write at a time | 3,600 writes to 720 new collections: no errors, nothing missing, Chroma kept answering |
+
+In the app, reindexing the demo startup from an empty collection gave five 200s with no retries. The cost is speed: a write takes about 0.1 s and writes now queue. The lock covers one AI service process; with several processes or replicas the freeze is possible again, so run one until Chroma is upgraded and tested again.
+
+**Section 9 needs two corrections:** the seed must create the startup it assumes, and Core must run with `PROVIDER_LLM=real`. The `kb` route in step 2 also needs a real embedding provider, because the fake one only matches shared words.

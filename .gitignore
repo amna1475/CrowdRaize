@@ -24,6 +24,7 @@ htmlcov/
 .DS_Store
 apps/ai/evals/reports/
 apps/ai/evals/runs/
+apps/ai/rag_eval_report.json
 docs/RUN-LOCALLY.md
 # Local browser evidence and credentials
 .env.test

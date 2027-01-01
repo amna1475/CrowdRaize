@@ -150,7 +150,7 @@ def set_many(changes: dict[str, Any], *, actor: User | None, reason: str) -> Non
                 text,
             )
             row.save(update_fields=["value", "value_type", "updated_by", "reason", "updated_at"])
-            entry = audit.record(
+            audit.record(
                 actor=actor,
                 action="settings.changed",
                 target_type="platform_setting",
@@ -167,7 +167,6 @@ def set_many(changes: dict[str, Any], *, actor: User | None, reason: str) -> Non
                     "after": normalized[key],
                     "actor_id": str(actor.pk) if actor else None,
                 },
-                dedupe_key=f"settings.changed:{entry.seq}",
             )
         if changed:
             _invalidate(changed)

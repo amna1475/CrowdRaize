@@ -98,12 +98,14 @@ INSTALLED_APPS = [
     "crowdraise.funding",
     "crowdraise.milestones",
     "crowdraise.distributions",
+    "crowdraise.marketplace",
     "crowdraise.dashboards",
     "crowdraise.integrations",
     "crowdraise.poc",
     "crowdraise.matching",
     "crowdraise.advisory",
     "crowdraise.mentor",
+    "crowdraise.assistant",
 ]
 
 # Test-only models (PLAT-F04 step 6): installed when running under pytest, or when DJANGO_TEST_MODELS=true
@@ -150,6 +152,7 @@ TEMPLATES = [
 ]
 
 DATABASES = {"default": env.db("DATABASE_URL", default="postgres://crowdraise@localhost:5432/crowdraise")}
+DATABASES["default"]["ENGINE"] = "crowdraise.audit.db"  # PostgreSQL; appends audit entries just before COMMIT
 DATABASES["default"].setdefault("OPTIONS", {})["connect_timeout"] = 2
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -381,6 +384,11 @@ FUNDING_GRACE_DAYS = env.int("FUNDING_GRACE_DAYS", default=7)
 FUND_PASS_THROUGH_PROCESSING_COSTS = env.bool("FUND_PASS_THROUGH_PROCESSING_COSTS", default=True)
 # FUND-F07, module rule 12: a failed money move retries once automatically after this delay, then waits for an Admin.
 MONEY_RETRY_DELAY_SECONDS = env.int("MONEY_RETRY_DELAY_SECONDS", default=300)
+# DIST-F01: whether an Admin reviews P&L reports, and days after a period ends before its report is late.
+PNL_ADMIN_REVIEW = env.bool("PNL_ADMIN_REVIEW", default=False)
+PNL_GRACE_DAYS = env.int("PNL_GRACE_DAYS", default=15)
+# DIST-F04: a report with more revenue than this (minor units) and no attachment is flagged.
+PNL_ATTACHMENT_REQUIRED_ABOVE_MINOR = env.int("PNL_ATTACHMENT_REQUIRED_ABOVE_MINOR", default=10_000_000)
 # FUND-F08 (FUND-A8): an ACH debit in flight pauses reminders, overdue and default for this many days; after a
 # contract hold is lifted, nothing can default for FUNDING_TIMER_RESUME_HOURS.
 ACH_PROCESSING_PAUSE_DAYS = env.int("ACH_PROCESSING_PAUSE_DAYS", default=10)
@@ -390,13 +398,9 @@ FUNDING_TIMER_RESUME_HOURS = env.int("FUNDING_TIMER_RESUME_HOURS", default=48)
 # Days the investor has to approve or reject submitted milestone evidence before it escalates (module rule 2).
 MILESTONE_REVIEW_DAYS = env.int("MILESTONE_REVIEW_DAYS", default=7)
 
-# --- Distributions (DIST-F01, F04) ---
-# True makes an Admin accept every P&L report before a distribution is worked out (module rule 2).
-PNL_ADMIN_REVIEW = env.bool("PNL_ADMIN_REVIEW", default=False)
-# Days after a period ends until its report is due; reminders go out 7 days and 1 day before (DIST-A5).
-PNL_GRACE_DAYS = env.int("PNL_GRACE_DAYS", default=15)
-# Revenue above this many cents needs a document, or the payments are held for a check (DIST-A8).
-PNL_ATTACHMENT_REQUIRED_ABOVE_MINOR = env.int("PNL_ATTACHMENT_REQUIRED_ABOVE_MINOR", default=10_000_000)
+# --- Agent marketplace (MKT-F01) ---
+# The lowest price of a paid listing in minor units (MKT-A5): below it, card costs can exceed the 10% fee.
+MKT_MIN_PRICE_MINOR = env.int("MKT_MIN_PRICE_MINOR", default=500)
 
 EVALS_DIR = env.str("EVALS_DIR", default=str(BASE_DIR.parent / "ai" / "evals"))
 

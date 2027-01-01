@@ -239,7 +239,7 @@ Ordered so each feature depends only on earlier features (in this module or in e
 
 ### PITCH-F14: Issuer details and Form D tracking  (S)
 
-- **Description:** Issuer fields with EIN encryption, publish precondition, Form D reminder after the first funded phase, and the record endpoint, plus the issuer section in the startup editor.
+- **Description:** Issuer fields with EIN encryption (optional for publishing), Form D reminder after the first funded phase, and the record endpoint, plus the issuer section in the startup editor.
 - **Inputs:** Issuer and Form D endpoints; `contract.state_changed` to PARTIALLY_FUNDED or COOLING_OFF (subscribed later by event name).
 - **Outputs:** Startup fields; `form_d.reminder` notifications (day 1 and day 10).
 - **Key rules:**
@@ -283,7 +283,7 @@ erDiagram
 11. Facts copied by code, never written by the model: funding ask, equity, currency, startup name, team names and every founder-given number; estimates only in `assumption` slots printed "Estimate"; missing input becomes a `data_gap` entry.
 12. Quality gate: code checks then the AI rubric (`artifact_quality_check`, model per D-33); pass = thresholds from settings (D-32); a failing document regenerates only weak sections once with the checker's notes; still failing → `quality.status=flagged`, "Needs review" badge and notes for the founder (`artifact.flagged`); at AI budget `degrade_1`+ → `unchecked`. Investors never see scores. Publishing a flagged document requires the founder to confirm they reviewed the notes (D-34 default, open).
 13. Generation prompts load gold examples only (rubric ≥4.5 and person-approved); average and bad samples live in `apps/ai/evals/calibration/` for checker calibration and tests only.
-14. Issuer: a startup must be a US entity (legal name, state, EIN) before publish; after the first funded phase the founder is reminded to file Form D within 15 days and records the reference and date; CrowdRaise never files it.
+14. Issuer: the US entity details (legal name, state, EIN) are optional and do not block publishing; after the first funded phase the founder is reminded to file Form D within 15 days and records the reference and date; CrowdRaise never files it.
 
 ## 8. Draft public interface
 

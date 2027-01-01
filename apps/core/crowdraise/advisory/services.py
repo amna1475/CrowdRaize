@@ -95,14 +95,16 @@ def send_message(user: Any, session_id: Any, content: str) -> "MessageStream":
     except BaseException:
         release()
         raise
-    return MessageStream(_relay(user, session, content, first, upstream, started), release)
+    return MessageStream(_relay(user, session, content, first, upstream, started), upstream, release)
 
 
 class MessageStream:
-    """The events of one exchange. `close` (called by Django, also on disconnect) frees the session lock."""
+    """The events of one exchange. `close` (called by Django, also on disconnect) ends the AI stream and frees the
+    session lock."""
 
-    def __init__(self, events: Iterator[Event], release: Callable[[], None]) -> None:
+    def __init__(self, events: Iterator[Event], upstream: Iterator[rag.RagEvent], release: Callable[[], None]) -> None:
         self._events = events
+        self._upstream = upstream
         self._release = release
         self._open = True
 
@@ -116,10 +118,13 @@ class MessageStream:
         if not self._open:
             return
         self._open = False
-        close = getattr(self._events, "close", None)
-        if close is not None:
-            close()
-        self._release()
+        try:
+            for iterator in (self._events, self._upstream):
+                close = getattr(iterator, "close", None)
+                if close is not None:
+                    close()
+        finally:
+            self._release()
 
 
 def _relay(
@@ -176,8 +181,9 @@ def _relay(
         mode=session.mode,
         route=meta.route,
         confidence=meta.confidence,
-        input_tokens=done.usage.get("input_tokens", 0),
-        output_tokens=done.usage.get("output_tokens", 0),
+        # Not "..._tokens": the log redaction hides every key that contains "token".
+        usage_in=done.usage.get("input_tokens", 0),
+        usage_out=done.usage.get("output_tokens", 0),
         duration_ms=int((time.perf_counter() - started) * 1000),
     )
     yield (
