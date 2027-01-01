@@ -18,7 +18,6 @@ class PaymentEvent(BaseModel):
     payment_request_id = models.CharField(max_length=100, blank=True, default="")
     amount_minor = models.BigIntegerField(null=True, blank=True)
     currency = models.CharField(max_length=3, blank=True, default="")
-    fee_minor = models.BigIntegerField(null=True, blank=True)  # what the processor kept (DIST-F07 reconciliation)
     payload_hash = models.CharField(max_length=64)
     received_at = models.DateTimeField()
     processed_at = models.DateTimeField(null=True, blank=True)

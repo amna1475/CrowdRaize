@@ -51,7 +51,6 @@ PAYOUT_RESTRICTED = "restricted"
 PAYOUT_ACCOUNT_STATUSES = (PAYOUT_PENDING, PAYOUT_ACTIVE, PAYOUT_RESTRICTED)
 PAYOUT_PROVIDERS = ("fake", "stripe")
 PAYOUT_ACCOUNT_KIND = "startup"
-PAYOUT_ACCOUNT_KINDS = {"founder": "startup", "investor": "investor"}  # role -> provider account kind (DIST-F06)
 PAYOUT_SETTINGS_PATH = "/settings/payouts"
 
 # MILE-F05: releases and payouts (module rules 4 and 10, MILE-A4 … A9).
@@ -79,10 +78,6 @@ PAYOUT_STATUSES = (PAYOUT_PENDING, PAYOUT_SENT, PAYOUT_PAID, PAYOUT_FAILED, PAYO
 WAIT_FUNDS_NOT_MOVED = "funds_not_moved"
 WAIT_NO_ACTIVE_PAYOUT_ACCOUNT = "no_active_payout_account"
 WAIT_FOUNDER_SUSPENDED = "founder_suspended"
-WAIT_ACCOUNT_SUSPENDED = "account_suspended"  # the same for investors (DIST-F06)
-# What a payout pays (DIST-F06). MILE's own payouts are `release`; the others name their row in `source_id`.
-SOURCE_RELEASE, SOURCE_DISTRIBUTION, SOURCE_SELLER = "release", "distribution", "seller_earning"
-PAYOUT_SOURCES = (SOURCE_RELEASE, SOURCE_DISTRIBUTION, SOURCE_SELLER)
 WAIT_NOT_AUTHORIZED = "not_authorized"  # stored as "not_authorized:<reasons>"
 
 # Money retries (MILE-A7): one executor for kind `payout`, dispatched on `ref_type`.

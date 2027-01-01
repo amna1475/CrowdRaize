@@ -309,9 +309,3 @@ erDiagram
 | F07 | `TreasuryMove`, `MoneyRetryRequest`, `UnmatchedPayment`, `retries.request_retry/register_executor/confirm/cancel_open/open_request`, `treasury.ensure_in_move/execute/payment_in_entry/retry_stuck`, `held.moved_minor/unmoved_minor/releasable_minor/unmatched`, `applying.apply_succeeded`, `returns.handle_return`, `unmatched.park/apply_to_phase/dismiss`, tasks `funding.move_to_financial_account/execute_treasury_move/retry_treasury_moves`, `manage.py retry_treasury_moves`, events `payment.returned`, `payment.unmatched` |
 | F08 | `deadlines.process(now=None) -> RunStats`, `deadlines.process_phase/pause_reason/due_reminder/default_at/grace_ends_at/resume_after_hold`, task `funding.process_phase_deadlines` (beat every 15 min), `manage.py process_phase_deadlines [--now ISO]`, event `phase.overdue`, settings `ACH_PROCESSING_PAUSE_DAYS`, `FUNDING_TIMER_RESUME_HOURS` |
 | F09 | `Refund`, `refunds.refund_amount/refund_contract_balance/refund_late_payment/refund_unmatched/retry_refund/execute/complete/handle_refund_event/reserved_minor/refundable_minor/moved_back_minor`, task `funding.execute_refund`, `GET /contracts/{id}/refunds` (`contracts_refunds`), event and notification `refund.completed` |
-
-## Changed by DIST
-- `retries.register_executor(kind, fn, ref_types=...)` chooses the executor by ref type; without `ref_types` it works as before. `register_error_reader` gives the newest error of a row.
-- `refunds.register_refund_owner`: refund webhooks for refunds FUND does not know go to their owner.
-- Provider methods `transfer_from_platform` and `platform_balance`; `PaymentEvent.fee_minor` (migration `payments/0002`).
-- The fake provider keeps a platform balance and takes `inject_balance_error` for reconciliation tests.

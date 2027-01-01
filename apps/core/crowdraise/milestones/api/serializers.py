@@ -125,17 +125,13 @@ class PayoutAccountSerializer(serializers.Serializer[dict[str, object]]):
 
 class PayoutRowSerializer(serializers.Serializer[dict[str, object]]):
     id = serializers.UUIDField()
-    source = serializers.ChoiceField(
-        choices=["release", "distribution", "seller_earning"], help_text="What this payout pays (DIST-F06)."
-    )
-    distribution_id = serializers.UUIDField(allow_null=True, help_text="Set for a distribution payout.")
     amount_minor = serializers.IntegerField()
     currency = serializers.CharField()
     status = serializers.ChoiceField(choices=["pending", "sent", "paid", "failed", "reversed"])
     waiting_reason = serializers.CharField(
         allow_blank=True,
         help_text="Why a pending payout waits: `no_active_payout_account`, `founder_suspended`, "
-        "`account_suspended`, `release_dispute_open`, `payout_hold` or `payout_account_change_hold`.",
+        "`release_dispute_open` or `payout_account_change_hold`.",
     )
     contract_id = serializers.UUIDField(allow_null=True)
     milestone_seq = serializers.IntegerField(allow_null=True)

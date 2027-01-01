@@ -1,6 +1,6 @@
 # DIST module architecture (living document)
 
-The Implementer updates this file after every feature: change the feature's node from `⬜ planned` to `✅ built`, add components, edges and data that really exist, and correct anything that differs from the plan. DIST-F08 is the web part.
+The Implementer updates this file after every feature: change the feature's node from `⬜ planned` to `✅ built`, add components, edges and data that really exist, and correct anything that differs from the plan. DIST-F08 (web screens) is built by the frontend engineer and shown for context only.
 
 ## Test pattern for this module
 As in MILE, feature files do **not** ask for new automated tests (A-33). Each ends with a "Done when" checklist. After DIST-F07 the Implementer receives `tests/README.md`, which writes and runs every DIST test. Then `dist.module.prompt.md` runs the pipeline checks.
@@ -100,7 +100,7 @@ flowchart TB
     F06[F06 batch + completion ✅ built]
     F07[F07 reconciliation ✅ built]
   end
-  WEB[F08 web screens ✅ built]
+  WEB[F08 web screens - frontend engineer]
   ADMN[ADMN hold review, money retries]
   PLAT --> F01
   F01 -- pnl.accepted --> F03
@@ -117,11 +117,7 @@ flowchart TB
   F06 -- distribution.completed --> DASH
   F06 --> F07
   ADMN -. release / correct .-> F04
-  WEB -- REST --> F01
-  WEB -- REST --> F02
-  WEB -- REST --> F04
-  WEB -- REST --> F05
-  WEB -- REST --> F07
+  WEB -.REST.-> F05
 ```
 
 ## Data model
@@ -202,60 +198,6 @@ erDiagram
 | Event `distribution.funded` | F05 |
 | Event `distribution.completed` | F06 |
 | Event `reconciliation.mismatch` | F07 |
-| New notification types `pnl.rejected` (F01), `distribution.computed` (F03), `distribution.funding_reminder` (F05), `payout_account.needed` (F06), `reconciliation.mismatch` (F07) | as named |
+| New notification types `distribution.computed` (F03), `distribution.funding_reminder` (F05), `payout_account.needed` (F06), `reconciliation.mismatch` (F07) | as named |
 | Beat `distributions.process_pnl_reminders` hourly; `distributions.funding_reminders` daily; `distributions.run_pending` 06:00 UTC; `distributions.reconcile` 02:00 UTC | F01, F05, F06, F07 |
 | Settings `PNL_ADMIN_REVIEW`, `PNL_GRACE_DAYS`, `PNL_ATTACHMENT_REQUIRED_ABOVE_MINOR` | F01, F04 |
-
-## As built
-
-Code: `apps/core/crowdraise/distributions/`.
-
-| File | What it does |
-|---|---|
-| `periods.py` | Whole calendar months, quarters and years |
-| `calculator.py` | All exact arithmetic (F02); pure functions, used by real distributions and by the public calculator |
-| `entitlements.py` | Which contracts share in a startup's result, read from the signed terms |
-| `reports.py`, `checks.py`, `reminders.py` | P&L reports, their consistency checks and reminders (F01, F04) |
-| `services.py` | Computes a distribution and moves the carried loss (F03) |
-| `payout_holds.py`, `challenges.py` | Holds, investor challenges and the `payout` dispute subject (F04) |
-| `funding.py`, `refunds.py` | Approval, the founder's bank payment, returns, refunds of corrections (F05) |
-| `batch.py`, `completion.py` | Transfers, the one automatic retry, completion (F06) |
-| `reconcile.py` | Nightly comparison with the provider; command `manage.py reconcile` (F07) |
-| `api/rows.py` | The only place that decides which figures each viewer sees |
-
-### Changes to earlier modules
-- **NEGO** `deals/terms.py`: equity terms may include `distribution_frequency` and `distribution_ratio_pct` (both optional).
-- **FUND**: `retries.register_executor(..., ref_types=)` and `register_error_reader`; `refunds.register_refund_owner`; the provider has `transfer_from_platform` and `platform_balance`; `PaymentEvent.fee_minor` (`payments/0002`).
-- **MILE**: `Payout.source` and `source_id` (`milestones/0008`), `ensure_for_source`; investors may set up a payout account; a suspended person's payouts wait (`account_suspended`); the statement counts distributions; payout rows return `source` and `distribution_id`.
-- **PLAT**: five notification types; `reconciliation.mismatch` cannot be switched off.
-
-### Deviations and details
-- Reconciliation always compares the platform balance. Only a *difference* with money moving in the last 15 minutes is skipped, because on a busy day the balance is never still.
-- An amount can be challenged while its payment is `pending`. A `failed` payment already waits for an Admin.
-- A provider answer that never arrived is repeated with the same key; a definite refusal gets a new one (`#r2`).
-- The calculator takes the names from `module.md` (`pre_money_valuation`, `investment_amount`, …) and answers with every value in between.
-
-### Known limits
-- Only the fake payment provider exists, so nothing here has run against Stripe.
-- ADMN has no screens yet for holds (release, correct) or for confirming a money retry. Both work as Python services.
-- With `FUND_PASS_THROUGH_PROCESSING_COSTS=false` the cost is not posted to the ledger, so reconciliation would show it as a difference.
-- DIST-A3, A24 and DIST-Q1 to Q5 still need an answer from the project owner.
-
-## DIST-F08 as built (web)
-
-Code: `apps/web/src/features/distributions/`.
-
-| Route | Who | What |
-|---|---|---|
-| `/startups/:id/pnl` | founder | Send a report (period, amounts, notes, file) and see earlier ones with their flags |
-| `/distributions` | founder, investor, admin | List; an investor sees only their own share |
-| `/distributions/:id` | founder, investor, admin | Workings and every payment for the founder, with approve and pay; the investor's own payment, with "Question this amount" |
-| `/tools/equity-calculator` | founder, investor, admin | New investment, SAFE conversion, ownership table and profit sharing, with every step; linked from the deal room and the menu |
-| `/admin/reconciliation` | admin with `monitoring` | Nightly runs and their differences |
-
-`/settings/payouts` is open to investors. Demo mode has data for all of these.
-
-Checked on 2026-12-31: the whole web suite, and every route above in Chrome on demo data, at desktop and phone width. Not yet checked in a browser against the real API.
-
-- Amounts are read from text straight into cents, without floating-point numbers.
-- **Not included:** the landing page tile, because the web app has no landing page (`/` goes to the workspace); the Admin's accept or reject of a report (`PNL_ADMIN_REVIEW`, off by default), which only has an API; a formal `payout` dispute, which only has an API.

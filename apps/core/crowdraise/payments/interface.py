@@ -188,28 +188,6 @@ class PaymentProvider(ABC):
         """Available balance of a financial account in minor units (DIST-F07 reconciliation)."""
 
     @abstractmethod
-    def transfer_from_platform(
-        self,
-        *,
-        connected_account_id: str,
-        amount_minor: int,
-        currency: str,
-        transfer_group: str,
-        source_charge_id: str | None = None,
-        idempotency_key: str,
-    ) -> TransferResult:
-        """Pay a connected account from the platform balance (DIST-F06: a distribution to an investor).
-
-        Stripe: a Connect Transfer with `transfer_group` and, when given, `source_transaction=source_charge_id`, so it
-        can use the charge before it is available. Not enough balance → `status="failed"`, `insufficient_funds`.
-        """
-
-    @abstractmethod
-    def platform_balance(self, currency: str) -> int:
-        """Money on the platform account itself in minor units, pending included (DIST-F07 reconciliation). It can be
-        negative after an ACH return. Stripe: `Balance.available + Balance.pending` of `currency`."""
-
-    @abstractmethod
     def create_connected_account(self, *, owner_ref: str, kind: str, idempotency_key: str) -> ConnectedAccount:
         """A Connect account for a startup, investor or seller (`kind`). Stripe: Express account, manual payouts."""
 

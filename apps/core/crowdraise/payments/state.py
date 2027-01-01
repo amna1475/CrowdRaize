@@ -42,11 +42,6 @@ class _MemoryStore:
             self._counters[name] = self._counters.get(name, 0) + 1
             return self._counters[name]
 
-    def incrby(self, name: str, delta: int) -> int:
-        with self._lock:
-            self._counters[name] = self._counters.get(name, 0) + delta
-            return self._counters[name]
-
     def rpush(self, name: str, value: str) -> None:
         with self._lock:
             self._lists.setdefault(name, []).append(value)
@@ -77,9 +72,6 @@ class _RedisStore:
     def incr(self, name: str) -> int:
         return int(self._client.incr(f"{PREFIX}n:{name}"))
 
-    def incrby(self, name: str, delta: int) -> int:
-        return int(self._client.incrby(f"{PREFIX}n:{name}", delta))
-
     def rpush(self, name: str, value: str) -> None:
         self._client.rpush(f"{PREFIX}list:{name}", value)
 
@@ -105,10 +97,6 @@ class FakeState:
 
     def next_id(self, prefix: str) -> str:
         return f"{prefix}_{self._store.incr(prefix)}"
-
-    def add(self, counter: str, delta: int) -> int:
-        """Change a running total atomically and return it (`delta` 0 reads it)."""
-        return self._store.incrby(counter, delta)
 
     def get(self, collection: str, key: str) -> dict[str, Any] | None:
         raw = self._store.hget(collection, key)

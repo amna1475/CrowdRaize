@@ -92,7 +92,6 @@ def process(event: ProviderEvent, body: bytes) -> tuple[str, str | None]:
                     phase_id=uuid_or_none(md.get("phase_id")),
                     payment_request_id=str(event.data.get("payment_request_id") or "")[:100],
                     amount_minor=_int_or_none(event.data.get("amount_minor")),
-                    fee_minor=_int_or_none(event.data.get("fee_minor")),
                     currency=str(event.data.get("currency") or "")[:3],
                     payload_hash=hashlib.sha256(body).hexdigest(),
                     received_at=timezone.now(),
